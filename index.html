@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>James Selph Simulator — Springfield, VA</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Landscape Orientation Guard (iPhone Portrait Mode) -->
+  <div id="rotate-overlay" class="rotate-overlay" aria-hidden="true">
+    <div class="rotate-card">
+      <div class="rotate-icon">📱↻</div>
+      <h2>Rotate iPhone to Landscape</h2>
+      <p>James Selph Simulator is built for wide-screen 60 FPS driving &amp; Loud Talker chaos.</p>
+      <button id="btn-dismiss-rotate" class="rotate-dismiss">Continue Anyway</button>
+    </div>
+  </div>
+
+  <!-- In-Game HUD -->
+  <div id="hud">
+    <!-- Top-Left: Reaction Portrait + Stats -->
+    <div class="hud-top-left">
+      <div class="portrait-frame" id="portrait-frame" title="James Selph Mood">
+        <div id="portrait-content" class="portrait-content"></div>
+        <span id="portrait-badge" class="portrait-badge">IDLE</span>
+      </div>
+      <div class="stats-stack">
+        <div class="stat-pill cash-pill">
+          <span class="stat-label">CASH</span>
+          <span id="hud-cash" class="stat-val">$0</span>
+        </div>
+        <div class="stat-row">
+          <div class="stat-pill mini-pill">
+            <span id="hud-progress">0 / 6</span>
+          </div>
+          <div class="stat-pill mini-pill">
+            <span id="hud-timer">00:00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Center: Mini-Map Radar + Zone Banner -->
+    <div class="hud-top-center">
+      <div class="minimap-wrap">
+        <canvas id="minimap-canvas" width="112" height="82"></canvas>
+        <div id="zone-label" class="zone-label">SPRINGFIELD, VA</div>
+      </div>
+      <div id="rover-bar-wrap" class="rover-bar-wrap" style="display:none;">
+        <span class="rover-bar-label">🐕 PACK CHAOS (TAP YELL!)</span>
+        <div class="rover-bar-track"><div id="rover-bar-fill" class="rover-bar-fill"></div></div>
+      </div>
+      <div id="toast-container" class="toast-container"></div>
+    </div>
+
+    <!-- Top-Right: Collapsible Mission Checklist + Audio Toggle -->
+    <div class="hud-top-right">
+      <button id="btn-mute" class="icon-btn" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
+      <div class="checklist-card" id="checklist-card">
+        <button id="checklist-toggle" class="checklist-header" type="button">
+          <span>📋 MISSIONS</span>
+          <span id="checklist-chevron">▾</span>
+        </button>
+        <ul id="checklist-items" class="checklist-items"></ul>
+      </div>
+    </div>
+
+    <!-- Subtle Desktop Keybind Hint (hidden on touch devices) -->
+    <div class="desktop-hint">
+      WASD Move/Drive • E/Space Action • F Drive/Exit Camry • Y Yell (Loud Talker)
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="joystick-zone" class="joystick-zone">
+      <div id="joystick-base" class="joystick-base">
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+    </div>
+
+    <div class="right-controls">
+      <button id="btn-drive" class="action-btn drive-btn" type="button">DRIVE 🚗</button>
+      <div class="action-row">
+        <button id="btn-secondary" class="action-btn secondary-btn mode-yell" type="button">YELL 📢</button>
+        <button id="btn-primary" class="action-btn primary-btn mode-idle" type="button">INTERACT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mission Modals & End-of-Run Report Card -->
+  <div id="modal-root"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
