@@ -24,14 +24,14 @@ npm run preview
 
 ## Controls
 
-| Action | iPhone / Touch (Landscape) | Desktop Keyboard |
+| Action | iPhone / Touch | Desktop Keyboard |
 | :--- | :--- | :--- |
-| Walk / Steer Camry | Left floating virtual thumbstick | `W A S D` or Arrow Keys |
-| Context Action / Gas | Right primary button (`INTERACT` / `GAS` / `REP` / `PREP` / `RETURN`) | `E` / `Space` (or `W` in Camry) |
-| Drive / Exit Camry | `DRIVE` / `EXIT` pill button | `F` |
-| Loud Talker / Brake-Drift | Right secondary button (`YELL` on foot / `BRAKE / REV` in Camry) | `Y` / `Q` (on foot), `S` / `Space` (in Camry) |
+| Walk / One-Stick Drive Camry | Left floating virtual thumbstick (push to drive, release to stop) | `W A S D` or Arrow Keys |
+| Context Action / Honk-Yell | Right primary button (`INTERACT` / `REP` / `PREP` / `RETURN` / `HONK / YELL`) | `E` / `Space` |
+| Enter / Exit Camry | `DRIVE 🚗` pill (on foot) / `EXIT CAR` secondary button (driving) | `F` |
+| Loud Talker (On Foot) | Right secondary button (`YELL 📢`) | `Y` / `Q` |
 | Jump / Orbit Camera / Cam Mode | Swipe canvas to orbit • Tap `📷` button to toggle Chase/Iso | `Space` Jump • Drag canvas to orbit • `C` Cam Mode |
-| Collapse Mission Checklist | Tap checklist header | `M` |
+| Mission Checklist & Waypoint Beacon | Tap `MISSIONS X/6` pill • Tap any mission to light up sky beacon | `M` |
 
 ## Physics & Engine Features
 

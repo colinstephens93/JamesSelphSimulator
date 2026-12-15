@@ -24,9 +24,10 @@ function createPlateTexture(text) {
 
 // Upgraded Black Toyota Camry powered by cannon-es RaycastVehicle (4-wheel spring suspension + drift)
 export class Camry {
-  constructor(scene, physics) {
+  constructor(scene, physics, onBump = null) {
     this.scene = scene;
     this.physics = physics;
+    this.onBump = onBump;
 
     // Visual chassis root synced to chassisBody
     this.group = new THREE.Group();
@@ -218,12 +219,15 @@ export class Camry {
     );
     this.chassisBody.quaternion.setFromEuler(0, this.yaw, 0);
 
-    // Impact bump audio when slamming into curbs/walls/props
+    // Impact bump audio & micro camera-shake when slamming into curbs/walls/props
     this.chassisBody.addEventListener('collide', (e) => {
       const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
-      if (impact > 4.2 && this.bumpCooldown <= 0) {
+      if (impact > 4.0 && this.bumpCooldown <= 0) {
         sound.playBump();
         this.bumpCooldown = 0.28;
+        if (this.isOccupied && this.onBump) {
+          this.onBump(impact);
+        }
       }
     });
 
@@ -306,63 +310,87 @@ export class Camry {
     return new THREE.Vector3(this.position.x, 0, this.position.z + 2.6);
   }
 
-  // Apply controls BEFORE physics.step(dt)
-  applyControls(dt, driveInput) {
+  // Simplified One-Stick Arcade Driving (matches walking feel while keeping 4-wheel RaycastVehicle suspension!)
+  applyControls(dt, stickInput, moveRefYaw = 0) {
     if (this.bumpCooldown > 0) this.bumpCooldown -= dt;
 
-    // Compute signed forward speed along chassis +Z
+    // Signed forward speed along chassis +Z
     const forward = new CANNON.Vec3(0, 0, 1);
     this.chassisBody.quaternion.vmult(forward, forward);
     const vel = this.chassisBody.velocity;
     const forwardSpeed = vel.dot(forward);
     this.speed = forwardSpeed;
 
-    const throttle = this.isOccupied ? driveInput.throttle : 0;
-    const brake = this.isOccupied ? driveInput.brake : false;
-    const steer = this.isOccupied ? driveInput.steer : 0; // -1 left, +1 right
-    const handbrake = this.isOccupied ? driveInput.handbrake : false;
-
-    // Speed-sensitive steering angle (tight at low speed, stable at high speed)
-    const speedNorm = Math.min(1, Math.abs(forwardSpeed) / this.maxSpeed);
-    const maxSteer = THREE.MathUtils.lerp(0.56, 0.3, speedNorm);
-    const steerVal = -steer * maxSteer;
-    this.vehicle.setSteeringValue(steerVal, 0);
-    this.vehicle.setSteeringValue(steerVal, 1);
-
-    // Engine & braking forces (Note: negative engineForce drives along +Z forward!)
     let engineForce = 0;
     let frontBrake = 0;
     let rearBrake = 0;
+    let steerVal = 0;
+    let drifting = false;
 
     if (this.isOccupied) {
-      if (throttle > 0.05) {
-        if (forwardSpeed < this.maxSpeed) {
-          // Strong punchy arcade acceleration (AWD feel across all 4 wheels!)
-          engineForce = -2200 * throttle;
-        }
-      } else if (brake) {
-        if (forwardSpeed > 1.8) {
-          frontBrake = 38;
-          rearBrake = 45;
-        } else if (forwardSpeed > this.maxReverse) {
-          engineForce = 1550; // Reverse!
-        }
-      } else {
-        // Gentle coasting drag
-        frontBrake = 2.8;
-        rearBrake = 2.8;
-      }
+      // Camera-relative target direction from virtual joystick / WASD
+      const cosY = Math.cos(moveRefYaw);
+      const sinY = Math.sin(moveRefYaw);
+      const worldX = stickInput.x * cosY + stickInput.y * sinY;
+      const worldZ = -stickInput.x * sinY + stickInput.y * cosY;
+      const mag = Math.min(1, Math.hypot(worldX, worldZ));
 
-      if (handbrake && Math.abs(forwardSpeed) > 4.5) {
-        rearBrake = 32;
+      if (mag > 0.08) {
+        const targetYaw = Math.atan2(worldX, worldZ);
+        let angleDiff = targetYaw - this.yaw;
+        while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+        while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+        // Smooth front wheel steering toward desired stick angle (+val turns left / +yaw)
+        const absAngle = Math.abs(angleDiff);
+        steerVal = THREE.MathUtils.clamp(angleDiff * 1.15, -0.62, 0.62);
+
+        // Stick distance controls target speed (gentle push = cruise, full push = top speed!)
+        const turnSlowdown = absAngle > 1.15 ? 0.65 : absAngle > 0.55 ? 0.85 : 1.0;
+        const targetSpeed = mag * this.maxSpeed * turnSlowdown;
+
+        if (forwardSpeed < targetSpeed) {
+          const speedGap = Math.min(1, (targetSpeed - forwardSpeed) / 10);
+          engineForce = -(1650 + speedGap * 1150) * Math.max(0.45, mag);
+        } else if (forwardSpeed > targetSpeed + 2.5) {
+          frontBrake = 16;
+          rearBrake = 18;
+        }
+
+        // Crisp arcade yaw-assist when grounded so 1-stick steering carves like butter
+        if (this.vehicle.numWheelsOnGround >= 2 && absAngle > 0.04) {
+          const desiredYawRate = THREE.MathUtils.clamp(angleDiff * 4.4, -3.2, 3.2);
+          const blend = Math.min(1, dt * 8.5);
+          this.chassisBody.angularVelocity.y +=
+            (desiredYawRate - this.chassisBody.angularVelocity.y) * blend;
+        }
+
+        // Sharp high-speed turns kick out a fun powerslide + tire smoke!
+        drifting =
+          absAngle > 0.62 &&
+          forwardSpeed > 10.5 &&
+          this.vehicle.numWheelsOnGround >= 2;
+      } else {
+        // Stick released -> smoothly coast & brake to a clean stop
+        if (Math.abs(forwardSpeed) > 0.4) {
+          frontBrake = 26;
+          rearBrake = 26;
+        } else {
+          frontBrake = 45;
+          rearBrake = 45;
+          this.chassisBody.velocity.x *= 0.82;
+          this.chassisBody.velocity.z *= 0.82;
+        }
       }
     } else {
-      // Parking brake engaged when James is on foot
-      frontBrake = 45;
-      rearBrake = 45;
+      // Parked while James is on foot
+      frontBrake = 48;
+      rearBrake = 48;
     }
 
-    // Apply engine force (Front + Rear for responsive hill/ramp climbs)
+    this.vehicle.setSteeringValue(steerVal, 0);
+    this.vehicle.setSteeringValue(steerVal, 1);
+
     this.vehicle.applyEngineForce(engineForce * 0.55, 0);
     this.vehicle.applyEngineForce(engineForce * 0.55, 1);
     this.vehicle.applyEngineForce(engineForce * 0.45, 2);
@@ -373,20 +401,12 @@ export class Camry {
     this.vehicle.setBrake(rearBrake, 2);
     this.vehicle.setBrake(rearBrake, 3);
 
-    // Dynamic handbrake powerslide (lower rear wheel friction slip!)
-    const drifting =
-      this.isOccupied &&
-      (handbrake || (brake && forwardSpeed > 8.5)) &&
-      Math.abs(steer) > 0.25 &&
-      forwardSpeed > 6.0 &&
-      this.vehicle.numWheelsOnGround >= 2;
-
     this.isDrifting = drifting;
-    const rearGrip = drifting ? 1.15 : 3.6;
+    const rearGrip = drifting ? 1.45 : 3.8;
     this.vehicle.wheelInfos[2].frictionSlip = rearGrip;
     this.vehicle.wheelInfos[3].frictionSlip = rearGrip;
 
-    // Gentle uprighting torque if Camry ever tilts too sharply off a ramp jump!
+    // Gentle uprighting torque off stunt ramp jumps
     const up = new CANNON.Vec3(0, 1, 0);
     const localUp = new CANNON.Vec3(0, 1, 0);
     this.chassisBody.quaternion.vmult(localUp, localUp);
@@ -395,30 +415,29 @@ export class Camry {
       this.chassisBody.torque.x += corr.x * 1800;
       this.chassisBody.torque.z += corr.z * 1800;
     }
-    // Auto-upright if somehow flipped upside down
     if (localUp.y < 0.15 && this.chassisBody.velocity.length() < 1.2) {
       this.chassisBody.position.y += 1.2;
       this.chassisBody.quaternion.setFromEuler(0, this.yaw, 0);
       this.chassisBody.angularVelocity.setZero();
     }
 
-    // Engine & drift audio
+    // Engine & drift audio + brake light feedback
     if (this.isOccupied) {
-      sound.setEngineRunning(true, forwardSpeed / this.maxSpeed, throttle);
+      const throttleRatio = engineForce < 0 ? Math.min(1, Math.abs(engineForce) / 2400) : 0;
+      sound.setEngineRunning(true, forwardSpeed / this.maxSpeed, throttleRatio);
       if (drifting) {
         sound.playDriftScreech();
         this.smokeTimer += dt;
-        if (this.smokeTimer > 0.04) {
+        if (this.smokeTimer > 0.045) {
           this.smokeTimer = 0;
           this._spawnDriftSmoke();
         }
       }
-      this.taillightMat.color.setHex(brake || handbrake ? 0xff1e1e : 0x991b1b);
+      this.taillightMat.color.setHex(frontBrake > 15 ? 0xff1e1e : 0x991b1b);
     } else {
       this.taillightMat.color.setHex(0x7f1d1d);
     }
 
-    // Track airtime for ramp jumps!
     if (this.isOccupied && this.vehicle.numWheelsOnGround === 0 && this.chassisBody.position.y > 1.3) {
       this.airTime += dt;
     } else {

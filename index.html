@@ -14,64 +14,86 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- Landscape Orientation Guard (iPhone Portrait Mode) -->
+  <!-- Full-Bleed Title Screen / Homepage Overlay -->
+  <div id="title-screen" class="title-screen">
+    <img src="./title-bg.jpg" alt="James Selph" class="title-bg-img" />
+    <div class="title-vignette"></div>
+    <div class="title-content">
+      <div class="title-kicker">LOW-POLY 3D SANDBOX</div>
+      <h1 class="title-main">JAMES SELPH<br /><span>SIMULATOR</span></h1>
+      <div class="title-sub">Springfield, VA Edition</div>
+      <button id="btn-start-game" class="title-start-btn" type="button">
+        START GAME ▶
+      </button>
+      <div id="title-pb-badge" class="title-pb-badge" style="display:none;"></div>
+      <div class="title-hint">6 Missions • Black Camry • Loud Talker Physics</div>
+    </div>
+  </div>
+
+  <!-- Landscape Orientation Guard (Non-intrusive, hidden while on Title Screen) -->
   <div id="rotate-overlay" class="rotate-overlay" aria-hidden="true">
     <div class="rotate-card">
       <div class="rotate-icon">📱↻</div>
       <h2>Rotate iPhone to Landscape</h2>
-      <p>James Selph Simulator is built for wide-screen 60 FPS driving &amp; Loud Talker chaos.</p>
-      <button id="btn-dismiss-rotate" class="rotate-dismiss">Continue Anyway</button>
+      <p>James Selph Simulator is tuned for wide-screen 60 FPS driving &amp; Loud Talker chaos.</p>
+      <button id="btn-dismiss-rotate" class="rotate-dismiss" type="button">Continue in Portrait</button>
     </div>
   </div>
 
-  <!-- In-Game HUD -->
-  <div id="hud">
-    <!-- Top-Left: Reaction Portrait + Stats -->
-    <div class="hud-top-left">
-      <div class="portrait-frame" id="portrait-frame" title="James Selph Mood">
-        <div id="portrait-content" class="portrait-content"></div>
-        <span id="portrait-badge" class="portrait-badge">IDLE</span>
-      </div>
-      <div class="stats-stack">
-        <div class="stat-pill cash-pill">
-          <span class="stat-label">CASH</span>
-          <span id="hud-cash" class="stat-val">$0</span>
+  <!-- In-Game HUD (Hidden until START GAME is tapped) -->
+  <div id="hud" class="hud-hidden">
+    <!-- Unified Non-Overlapping Top Bar (Safe-Area Aware for Portrait & Landscape) -->
+    <div class="hud-top-bar">
+      <!-- Top-Left: Reaction Portrait + Stats -->
+      <div class="hud-top-left">
+        <div class="portrait-frame" id="portrait-frame" title="James Selph Mood">
+          <div id="portrait-content" class="portrait-content"></div>
+          <span id="portrait-badge" class="portrait-badge">IDLE</span>
         </div>
-        <div class="stat-row">
-          <div class="stat-pill mini-pill">
-            <span id="hud-progress">0 / 6</span>
+        <div class="stats-stack">
+          <div class="stat-pill cash-pill">
+            <span class="stat-label">CASH</span>
+            <span id="hud-cash" class="stat-val">$0</span>
           </div>
-          <div class="stat-pill mini-pill">
-            <span id="hud-timer">00:00</span>
+          <div class="stat-row">
+            <div class="stat-pill mini-pill">
+              <span id="hud-timer">00:00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Center: Mini-Map Radar + Zone Banner -->
+      <div class="hud-top-center">
+        <div class="minimap-wrap">
+          <canvas id="minimap-canvas" width="112" height="76"></canvas>
+          <div id="zone-label" class="zone-label">SPRINGFIELD, VA</div>
+        </div>
+      </div>
+
+      <!-- Top-Right: Camera & Audio Toggles + Collapsible Missions Pill/List -->
+      <div class="hud-top-right">
+        <div class="top-right-controls">
+          <button id="btn-cam" class="icon-btn" aria-label="Switch Camera" title="Switch Chase / Classic Camera (C)" type="button">📷</button>
+          <button id="btn-mute" class="icon-btn" aria-label="Toggle Sound" title="Toggle Sound" type="button">🔊</button>
+          <div class="checklist-card" id="checklist-card">
+            <button id="checklist-toggle" class="checklist-header" type="button">
+              <span id="checklist-pill-label">MISSIONS 0/6</span>
+              <span id="checklist-chevron">▼</span>
+            </button>
+            <ul id="checklist-items" class="checklist-items"></ul>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Top-Center: Mini-Map Radar + Zone Banner -->
-    <div class="hud-top-center">
-      <div class="minimap-wrap">
-        <canvas id="minimap-canvas" width="112" height="82"></canvas>
-        <div id="zone-label" class="zone-label">SPRINGFIELD, VA</div>
-      </div>
+    <!-- Floating Mid-Top Toasts & Rover Pack Chaos Meter (never overlaps top bar) -->
+    <div class="hud-mid-top">
       <div id="rover-bar-wrap" class="rover-bar-wrap" style="display:none;">
         <span class="rover-bar-label">🐕 PACK CHAOS (TAP YELL!)</span>
         <div class="rover-bar-track"><div id="rover-bar-fill" class="rover-bar-fill"></div></div>
       </div>
       <div id="toast-container" class="toast-container"></div>
-    </div>
-
-    <!-- Top-Right: Camera Toggle + Audio Toggle + Collapsible Mission Checklist -->
-    <div class="hud-top-right">
-      <button id="btn-cam" class="icon-btn" aria-label="Switch Camera" title="Switch Chase / Classic Camera (C)">📷</button>
-      <button id="btn-mute" class="icon-btn" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
-      <div class="checklist-card" id="checklist-card">
-        <button id="checklist-toggle" class="checklist-header" type="button">
-          <span>📋 MISSIONS</span>
-          <span id="checklist-chevron">▾</span>
-        </button>
-        <ul id="checklist-items" class="checklist-items"></ul>
-      </div>
     </div>
 
     <!-- Live Speedometer & Drift/Airtime Pill (visible while driving Camry) -->
@@ -83,7 +105,7 @@
 
     <!-- Subtle Desktop Keybind Hint (hidden on touch devices) -->
     <div class="desktop-hint">
-      WASD Move/Drive • E Action • Space Jump/Drift • F Camry • Y Yell • C Cam • Drag Orbit
+      WASD Move/Drive • E Action / Honk • Space Jump • F Drive/Exit • Y Yell • C Cam • M Missions
     </div>
 
     <!-- Mobile Touch Controls -->

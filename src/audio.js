@@ -151,6 +151,32 @@ class SoundEngine {
     mid.stop(now + 0.38);
   }
 
+  // Dual-tone Toyota Camry horn (played with Loud Talker when HONK / YELL while driving!)
+  playCarHorn() {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Classic dual-tone sedan horn (400 Hz + 500 Hz)
+    [400, 500].forEach((freq) => {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      filter.type = 'lowpass';
+      filter.frequency.value = 1400;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.18, now + 0.025);
+      gain.gain.setValueAtTime(0.17, now + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    });
+  }
+
   // Parked car alarm chirp-chirp!
   playCarAlarm(delay = 0.12) {
     if (!this.ctx || this.muted) return;

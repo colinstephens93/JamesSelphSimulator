@@ -297,6 +297,7 @@ export class MissionManager {
     if (!m.costco.done) {
       targets.push({
         id: 'costco',
+        title: 'Costco Arbitrage',
         pos: m.costco.step % 2 === 0 ? this.world.spots.costcoBulk : this.world.spots.costcoReturns,
         color: '#ef4444',
       });
@@ -304,6 +305,7 @@ export class MissionManager {
     if (!m.tater.done) {
       targets.push({
         id: 'tater',
+        title: 'Capital Tater Mod',
         pos: m.tater.bottleSpawned ? this.world.spots.abcBottle : this.world.spots.abcLot,
         color: '#f59e0b',
       });
@@ -311,6 +313,7 @@ export class MissionManager {
     if (!m.rover.done) {
       targets.push({
         id: 'rover',
+        title: 'Rover 4-Dog Walk',
         pos: m.rover.started
           ? this.world.spots.roverCheckpoints[m.rover.checkpoint]
           : this.world.spots.roverStart,
@@ -318,13 +321,13 @@ export class MissionManager {
       });
     }
     if (!m.calves.done) {
-      targets.push({ id: 'calves', pos: this.world.spots.calfZone, color: '#3b82f6' });
+      targets.push({ id: 'calves', title: 'Actually Hit Calves', pos: this.world.spots.calfZone, color: '#3b82f6' });
     }
     if (!m.mealprep.done) {
-      targets.push({ id: 'mealprep', pos: this.world.spots.kitchenZone, color: '#10b981' });
+      targets.push({ id: 'mealprep', title: 'Sunday Meal Prep', pos: this.world.spots.kitchenZone, color: '#10b981' });
     }
     if (!m.bachelor.done) {
-      targets.push({ id: 'bachelor', pos: this.world.spots.fal, color: '#ec4899' });
+      targets.push({ id: 'bachelor', title: 'Lock Bachelor Party', pos: this.world.spots.fal, color: '#ec4899' });
     }
     return targets;
   }
@@ -625,6 +628,7 @@ export class MissionManager {
     m.reps++;
     this.player.setCalfReps(m.reps);
     sound.playGymClank(m.reps);
+    if (this.cb.onShake) this.cb.onShake(0.22);
 
     if (m.reps < m.targetReps) {
       this.cb.onPortrait('tired', 2.5);

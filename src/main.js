@@ -176,29 +176,63 @@ sunLight.position.set(42, 72, 34);
 scene.add(sunLight);
 
 // === Build Cannon Physics, World, Entities & Mission Waypoint Arrow ===
+let camShake = 0;
+function addShake(amount) {
+  camShake = Math.min(0.55, Math.max(camShake, amount));
+}
+
 const physics = new PhysicsWorld();
 const world = new SpringfieldWorld(scene, physics);
 const player = new Player(scene);
-const camry = new Camry(scene, physics);
+const camry = new Camry(scene, physics, (impact) => {
+  addShake(Math.min(0.42, 0.14 + impact * 0.032));
+});
 const portrait = new PortraitManager();
 
-// 3D golden ground compass arrow orbiting James/Camry toward nearest active mission!
+// 3D golden ground compass arrow orbiting James/Camry toward active/tracked mission
 const navArrow = new THREE.Group();
 const arrowCone = new THREE.Mesh(
-  new THREE.ConeGeometry(0.42, 1.0, 4),
+  new THREE.ConeGeometry(0.46, 1.08, 4),
   new THREE.MeshBasicMaterial({ color: 0xfacc15 })
 );
 arrowCone.rotation.x = Math.PI / 2;
-arrowCone.position.set(0, 0.45, 2.55);
+arrowCone.position.set(0, 0.48, 2.55);
 navArrow.add(arrowCone);
 scene.add(navArrow);
 
-// Camera shake state
-let camShake = 0;
+// Tall semi-transparent vertical sky beacon beam illuminating the tracked mission landmark!
+const waypointBeacon = new THREE.Group();
+const beaconOuter = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.75, 1.85, 38, 14, 1, true),
+  new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+beaconOuter.position.y = 19;
+const beaconCore = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.24, 0.42, 38, 10, 1, true),
+  new THREE.MeshBasicMaterial({
+    color: 0xfef9c3,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+beaconCore.position.y = 19;
+waypointBeacon.add(beaconOuter, beaconCore);
+waypointBeacon.visible = false;
+scene.add(waypointBeacon);
 
-// Timer state
+// Title Screen & Timer State
+let onTitleScreen = true;
 let runSeconds = 0;
-let timerRunning = true;
+let timerRunning = false;
+let trackedMissionId = null;
 
 function formatTime(sec) {
   const m = Math.floor(sec / 60);
@@ -206,7 +240,8 @@ function formatTime(sec) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function triggerLoudTalker(customLine = null) {
+function triggerLoudTalker(customLine = null, withHorn = false) {
+  if (withHorn) sound.playCarHorn();
   sound.playLoudTalker();
   const origin = player.state === 'driving'
     ? new THREE.Vector3(camry.position.x, camry.position.y + 1.8, camry.position.z)
@@ -214,15 +249,19 @@ function triggerLoudTalker(customLine = null) {
   const burstPos = player.triggerLoudTalker(customLine, origin);
   world.onLoudTalker(burstPos, camry);
   physics.applyRadialShockwave(burstPos, 18, 36);
-  camShake = 0.34;
+  addShake(0.36);
 }
 
 // === HUD DOM References ===
+const titleScreen = document.getElementById('title-screen');
+const btnStartGame = document.getElementById('btn-start-game');
+const titlePbBadge = document.getElementById('title-pb-badge');
+const hudRoot = document.getElementById('hud');
 const hudCash = document.getElementById('hud-cash');
-const hudProgress = document.getElementById('hud-progress');
 const hudTimer = document.getElementById('hud-timer');
 const checklistCard = document.getElementById('checklist-card');
 const checklistItems = document.getElementById('checklist-items');
+const checklistPillLabel = document.getElementById('checklist-pill-label');
 const checklistChevron = document.getElementById('checklist-chevron');
 const zoneLabel = document.getElementById('zone-label');
 const roverBarWrap = document.getElementById('rover-bar-wrap');
@@ -232,6 +271,11 @@ const speedoMph = document.getElementById('speedo-mph');
 const speedoTag = document.getElementById('speedo-tag');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d');
+
+if (savedStats.bestTime !== null) {
+  titlePbBadge.style.display = 'inline-block';
+  titlePbBadge.textContent = `🏆 Personal Best: ${formatTime(savedStats.bestTime)} (Rank ${savedStats.bestRank || 'A'})`;
+}
 
 // Camera state ('chase' behind car + orbitable on foot | 'iso' classic fixed north)
 let camMode = savedStats.camMode || 'chase';
@@ -255,7 +299,8 @@ const missions = new MissionManager(scene, world, player, {
   onToast: showToast,
   onPortrait: (state, dur) => portrait.setState(state, dur),
   onHUDUpdate: updateHUD,
-  onLoudTalker: (line) => triggerLoudTalker(line),
+  onLoudTalker: (line) => triggerLoudTalker(line, false),
+  onShake: (amt) => addShake(amt),
   onModalOpen: () => {
     sound.setEngineRunning(false);
   },
@@ -266,29 +311,93 @@ const missions = new MissionManager(scene, world, player, {
   },
 });
 
+function setChecklistCollapsed(collapsed) {
+  checklistCard.classList.toggle('collapsed', collapsed);
+  checklistChevron.textContent = collapsed ? '▼' : '▲';
+}
+
+function toggleChecklist() {
+  const willCollapse = !checklistCard.classList.contains('collapsed');
+  setChecklistCollapsed(willCollapse);
+}
+
+// Start MISSIONS collapsed into compact pill on mobile viewports so mini-map & street view stay clear!
+const isMobileViewport =
+  window.innerWidth <= 960 ||
+  window.innerHeight <= 520 ||
+  window.matchMedia('(pointer: coarse)').matches;
+setChecklistCollapsed(isMobileViewport);
+
 function updateHUD() {
+  const doneCount = missions.getCompletedCount();
   hudCash.textContent = `$${missions.cash}`;
-  hudProgress.textContent = `${missions.getCompletedCount()} / 6`;
+  checklistPillLabel.textContent = `MISSIONS ${doneCount}/6`;
 
   const items = missions.getChecklistData();
+  // Clear tracked mission if it was just completed
+  if (trackedMissionId) {
+    const found = items.find((i) => i.id === trackedMissionId);
+    if (!found || found.done) trackedMissionId = null;
+  }
+
   checklistItems.innerHTML = items
-    .map(
-      (item) => `
-      <li class="checklist-item ${item.done ? 'done' : ''}">
-        <span>${item.done ? '✅' : '▫️'} ${item.title}</span>
+    .map((item) => {
+      const isTracked = !item.done && trackedMissionId === item.id;
+      const icon = item.done ? '✅' : isTracked ? '🎯' : '▫️';
+      return `
+      <li class="checklist-item ${item.done ? 'done' : ''} ${isTracked ? 'tracked' : ''}" data-mission-id="${item.id}">
+        <span>${icon} ${item.title}</span>
         <span class="checklist-pill">${item.progress}</span>
       </li>
-    `
-    )
+    `;
+    })
     .join('');
 }
 
-// Toggle checklist collapse (start collapsed on very short phones? No, open by default so user sees all 6 immediately, one tap to collapse!)
-function toggleChecklist() {
-  const collapsed = checklistCard.classList.toggle('collapsed');
-  checklistChevron.textContent = collapsed ? '▸' : '▾';
-}
+// Tap any incomplete mission in the checklist to track it with arrow + vertical sky beacon!
+checklistItems.addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-mission-id]');
+  if (!li || li.classList.contains('done')) return;
+  const id = li.dataset.missionId;
+  sound.unlock();
+  sound.playPop(780);
+  if (trackedMissionId === id) {
+    trackedMissionId = null;
+    showToast('Waypoint auto-tracking nearest mission', '#94a3b8');
+  } else {
+    trackedMissionId = id;
+    const target = missions.getActiveTargets().find((t) => t.id === id);
+    showToast(`🎯 Tracking: ${target ? target.title : id} — follow the sky beam!`, '#facc15');
+    if (window.innerWidth <= 960 || window.innerHeight <= 520) {
+      setChecklistCollapsed(true);
+    }
+  }
+  updateHUD();
+});
+
 document.getElementById('checklist-toggle').addEventListener('click', toggleChecklist);
+
+// === Title Screen START GAME button (direct iOS Safari AudioContext unlock!) ===
+function startGameFromTitle() {
+  if (!onTitleScreen) return;
+  sound.unlock(); // Directly inside user tap gesture for iPhone Safari Web Audio!
+  sound.playPop(740);
+  onTitleScreen = false;
+  timerRunning = true;
+
+  titleScreen.classList.add('fade-out');
+  hudRoot.classList.remove('hud-hidden');
+  setTimeout(() => {
+    titleScreen.style.display = 'none';
+  }, 460);
+
+  // Snap camera smoothly near James on start
+  camera.position.set(player.position.x, player.position.y + 10.5, player.position.z + 13.5);
+  checkOrientationAndResize();
+  showToast('Tap DRIVE near your Black Camry or tap MISSIONS to track a landmark!', '#facc15');
+}
+
+btnStartGame.addEventListener('click', startGameFromTitle);
 
 // Audio mute toggle
 const btnMute = document.getElementById('btn-mute');
@@ -312,6 +421,7 @@ window.addEventListener('keydown', unlockOnce);
 // === Input Controller ===
 const controls = new InputController({
   onPrimaryTap: (silentIfEmpty = false) => {
+    if (onTitleScreen) return false;
     sound.unlock();
     const acted = missions.triggerPrimaryAction();
     if (!acted && !silentIfEmpty && player.state === 'foot') {
@@ -320,20 +430,24 @@ const controls = new InputController({
     return acted;
   },
   onJump: () => {
+    if (onTitleScreen) return;
     sound.unlock();
     if (missions.modalOpen) return;
     if (player.jump()) {
       sound.playPop(440);
     }
   },
-  onCameraToggle: toggleCameraMode,
+  onCameraToggle: () => {
+    if (!onTitleScreen) toggleCameraMode();
+  },
   onCameraOrbit: (deltaYaw) => {
-    if (missions.modalOpen) return;
+    if (onTitleScreen || missions.modalOpen) return;
     if (camMode === 'chase' && player.state === 'foot') {
       orbitYaw += deltaYaw;
     }
   },
   onDriveToggle: () => {
+    if (onTitleScreen) return;
     sound.unlock();
     if (missions.modalOpen) return;
 
@@ -361,19 +475,26 @@ const controls = new InputController({
       camry.setOccupied(true);
       smoothCarCamYaw = camry.yaw;
       sound.playCarEnterExit(true);
-      showToast('Black Toyota Camry — GAS & BRAKE/DRIFT ready!', '#38bdf8');
+      showToast('Black Toyota Camry — Push joystick in any direction to drive!', '#38bdf8');
     }
   },
   onYell: () => {
+    if (onTitleScreen || missions.modalOpen) return;
     sound.unlock();
-    if (missions.modalOpen) return;
-    triggerLoudTalker();
+    triggerLoudTalker(null, false);
     missions.onPlayerYell();
   },
-  onChecklistToggle: toggleChecklist,
+  onHonkYell: () => {
+    if (onTitleScreen || missions.modalOpen) return;
+    sound.unlock();
+    triggerLoudTalker('MOVE IT!!', true);
+  },
+  onChecklistToggle: () => {
+    if (!onTitleScreen) toggleChecklist();
+  },
 });
 
-// === Orientation Guard (Portrait -> Landscape prompt for iPhone Safari) ===
+// === Orientation Guard (Non-intrusive, stays hidden while Title Screen is open) ===
 const rotateOverlay = document.getElementById('rotate-overlay');
 let dismissedPortrait = false;
 document.getElementById('btn-dismiss-rotate').addEventListener('click', () => {
@@ -390,7 +511,7 @@ function checkOrientationAndResize() {
   renderer.setSize(w, h);
 
   const isPortrait = h > w * 1.05;
-  if (isPortrait && !dismissedPortrait) {
+  if (!onTitleScreen && isPortrait && !dismissedPortrait) {
     rotateOverlay.classList.add('show');
   } else {
     rotateOverlay.classList.remove('show');
@@ -433,13 +554,19 @@ function drawMinimap(activePos, activeYaw, targets) {
     ctx.fillRect(toX(lm.x) - 3, toY(lm.z) - 3, 6, 6);
   }
 
-  // Active incomplete mission target pulses
+  // Active incomplete mission target pulses (tracked target highlighted brighter!)
   const pulse = 3 + Math.sin(performance.now() * 0.008) * 1.4;
   for (const t of targets) {
-    ctx.fillStyle = '#facc15';
+    const isTracked = trackedMissionId === t.id;
+    ctx.fillStyle = isTracked ? '#ffffff' : '#facc15';
     ctx.beginPath();
-    ctx.arc(toX(t.pos.x), toY(t.pos.z), pulse, 0, Math.PI * 2);
+    ctx.arc(toX(t.pos.x), toY(t.pos.z), isTracked ? pulse + 1.4 : pulse, 0, Math.PI * 2);
     ctx.fill();
+    if (isTracked) {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
   }
 
   // Black Camry marker (white outline box)
@@ -559,6 +686,7 @@ function resetGame() {
   portrait.setState('idle', 0);
   orbitYaw = 0;
   smoothCarCamYaw = Math.PI;
+  trackedMissionId = null;
   runSeconds = 0;
   timerRunning = true;
   updateHUD();
@@ -579,9 +707,8 @@ function updateZoneBanner(pos) {
   zoneLabel.textContent = bestDist < 28 ? closest.name : 'SPRINGFIELD, VA';
 }
 
-// === Initial HUD Sync & Welcome Toast ===
+// === Initial HUD Sync ===
 updateHUD();
-showToast('Tap DRIVE near your Black Camry or walk up to Fal & Kitchen!', '#facc15');
 
 // === Main 60 FPS Game Loop ===
 const clock = new THREE.Clock();
@@ -594,23 +721,37 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
+  // Background scenic orbit while on the Title Screen (zero loading delay on START!)
+  if (onTitleScreen) {
+    world.update(dt, elapsed);
+    const orbitR = 54;
+    camera.position.set(
+      Math.cos(elapsed * 0.16) * orbitR,
+      26,
+      Math.sin(elapsed * 0.16) * orbitR
+    );
+    camera.lookAt(0, 2, 0);
+    renderer.render(scene, camera);
+    return;
+  }
+
   if (timerRunning && !missions.modalOpen) {
     runSeconds += dt;
     hudTimer.textContent = formatTime(runSeconds);
   }
 
-  // Update Cannon Physics + Player & Camry
+  // Update Cannon Physics + Player & One-Stick Camry
   if (!missions.modalOpen) {
+    const moveInput = controls.getMoveInput();
     if (player.state === 'foot') {
-      const footInput = controls.getFootInput();
       const moveRefYaw = camMode === 'chase' ? orbitYaw : 0;
-      player.update(dt, footInput, world.colliders, world.bounds, moveRefYaw, physics);
-      camry.applyControls(dt, { throttle: 0, brake: false, steer: 0, handbrake: false });
+      player.update(dt, moveInput, world.colliders, world.bounds, moveRefYaw, physics);
+      camry.applyControls(dt, { x: 0, y: 0 }, 0);
       physics.step(dt);
       camry.syncAfterPhysics(dt);
     } else {
-      const driveInput = controls.getDriveInput();
-      camry.applyControls(dt, driveInput);
+      const driveRefYaw = camMode === 'chase' ? smoothCarCamYaw + Math.PI : 0;
+      camry.applyControls(dt, moveInput, driveRefYaw);
       physics.step(dt);
       camry.syncAfterPhysics(dt);
       player.position.copy(camry.position);
@@ -645,9 +786,6 @@ function animate() {
     } else if (camry.isDrifting) {
       speedoTag.textContent = '💨 DRIFT!';
       speedoTag.style.color = '#38bdf8';
-    } else if (camry.speed < -0.6) {
-      speedoTag.textContent = 'REV';
-      speedoTag.style.color = '#f87171';
     } else {
       speedoTag.textContent = '';
     }
@@ -663,42 +801,64 @@ function animate() {
     promptLabel: missions.activePrompt ? missions.activePrompt.label : null,
   });
 
-  // Update 3D Waypoint Arrow toward nearest active mission
+  // Update 3D Waypoint Arrow & Vertical Sky Beacon Beam (honors Tap-to-Track mission!)
   const activePos = player.state === 'driving' ? camry.position : player.position;
   const activeYaw = player.state === 'driving' ? camry.yaw : player.yaw;
   const targets = missions.getActiveTargets();
 
   if (targets.length > 0) {
-    let nearest = targets[0];
-    let bestD = Infinity;
-    for (const t of targets) {
-      const d = activePos.distanceTo(t.pos);
-      if (d < bestD) {
-        bestD = d;
-        nearest = t;
+    let activeTarget = trackedMissionId
+      ? targets.find((t) => t.id === trackedMissionId)
+      : null;
+
+    if (!activeTarget) {
+      let bestD = Infinity;
+      for (const t of targets) {
+        const d = activePos.distanceTo(t.pos);
+        if (d < bestD) {
+          bestD = d;
+          activeTarget = t;
+        }
       }
     }
-    if (bestD > 3.5) {
+
+    const distToTarget = activePos.distanceTo(activeTarget.pos);
+
+    // Tall pulsing vertical beacon beam above active/tracked landmark
+    waypointBeacon.visible = true;
+    waypointBeacon.position.set(activeTarget.pos.x, 0, activeTarget.pos.z);
+    const beaconColor = new THREE.Color(trackedMissionId ? activeTarget.color : '#facc15');
+    beaconOuter.material.color.copy(beaconColor);
+    const pulse = 1 + Math.sin(elapsed * 4.2) * 0.14;
+    beaconOuter.scale.set(pulse, 1, pulse);
+    beaconOuter.material.opacity = trackedMissionId
+      ? 0.24 + Math.sin(elapsed * 5) * 0.08
+      : 0.14 + Math.sin(elapsed * 4) * 0.04;
+
+    if (distToTarget > 3.5) {
       navArrow.visible = true;
       navArrow.position.set(activePos.x, 0.1, activePos.z);
-      navArrow.rotation.y = Math.atan2(nearest.pos.x - activePos.x, nearest.pos.z - activePos.z);
+      navArrow.rotation.y = Math.atan2(activeTarget.pos.x - activePos.x, activeTarget.pos.z - activePos.z);
       arrowCone.position.z = (player.state === 'driving' ? 3.5 : 2.2) + Math.sin(elapsed * 6) * 0.18;
     } else {
       navArrow.visible = false;
     }
   } else {
     navArrow.visible = false;
+    waypointBeacon.visible = false;
   }
 
   // Dynamic Chase Camera (behind Camry / orbitable on foot) OR Classic Isometric Cam
   const isDriving = player.state === 'driving';
   if (camMode === 'chase') {
     if (isDriving) {
-      // Smoothly swing chase cam behind the Camry's rear TATER1 bumper!
-      let diff = camry.yaw - smoothCarCamYaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      smoothCarCamYaw += diff * Math.min(1, dt * 4.8);
+      // Gently swing chase cam behind the Camry when cruising so 1-stick U-turns never fight the camera!
+      if (Math.abs(camry.speed) > 1.8) {
+        let diff = camry.yaw - smoothCarCamYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        smoothCarCamYaw += diff * Math.min(1, dt * 2.4);
+      }
 
       const distBack = 11.4 + Math.min(2.6, Math.abs(camry.speed) * 0.08);
       const heightUp = 6.2 + Math.min(1.4, Math.abs(camry.speed) * 0.04);

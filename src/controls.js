@@ -1,21 +1,17 @@
-// Multi-touch virtual thumbstick + context buttons + desktop keyboard fallback
+// Multi-touch virtual thumbstick (shared direct-stick walking & driving) + context buttons + keyboard fallback
 
 export class InputController {
   constructor(callbacks) {
-    this.cb = callbacks; // { onPrimaryTap, onDriveToggle, onYell, onChecklistToggle, onCameraToggle, onCameraOrbit, onJump }
+    this.cb = callbacks; // { onPrimaryTap, onDriveToggle, onYell, onHonkYell, onChecklistToggle, onCameraToggle, onCameraOrbit, onJump }
 
     // Normalized stick vector (-1..1, X right, Y down/south)
     this.stick = { x: 0, y: 0 };
     this.keys = new Set();
 
-    // Hold states for driving buttons
-    this.touchGas = false;
-    this.touchBrake = false;
-
     // Active touch tracking for floating virtual joystick & camera orbit swipe
     this.joyTouchId = null;
     this.joyOrigin = { x: 0, y: 0 };
-    this.joyRadius = 52;
+    this.joyRadius = 50;
     this.orbitTouchId = null;
     this.orbitLastX = 0;
     this.mouseOrbiting = false;
@@ -37,68 +33,13 @@ export class InputController {
     this._bindKeyboard();
   }
 
-  _bindCameraOrbit() {
-    // Swipe/drag directly on the 3D canvas to smoothly orbit camera around James
-    this.canvas.addEventListener(
-      'touchstart',
-      (e) => {
-        for (const t of e.changedTouches) {
-          if (this.orbitTouchId === null && t.identifier !== this.joyTouchId) {
-            this.orbitTouchId = t.identifier;
-            this.orbitLastX = t.clientX;
-            break;
-          }
-        }
-      },
-      { passive: true }
-    );
-
-    window.addEventListener(
-      'touchmove',
-      (e) => {
-        for (const t of e.changedTouches) {
-          if (t.identifier === this.orbitTouchId) {
-            const dx = t.clientX - this.orbitLastX;
-            this.orbitLastX = t.clientX;
-            if (this.cb.onCameraOrbit) this.cb.onCameraOrbit(-dx * 0.0075);
-          }
-        }
-      },
-      { passive: true }
-    );
-
-    const endOrbit = (e) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === this.orbitTouchId) this.orbitTouchId = null;
-      }
-    };
-    window.addEventListener('touchend', endOrbit, { passive: true });
-    window.addEventListener('touchcancel', endOrbit, { passive: true });
-
-    // Desktop mouse-drag orbit on canvas
-    this.canvas.addEventListener('mousedown', (e) => {
-      this.mouseOrbiting = true;
-      this.orbitLastX = e.clientX;
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (!this.mouseOrbiting) return;
-      const dx = e.clientX - this.orbitLastX;
-      this.orbitLastX = e.clientX;
-      if (this.cb.onCameraOrbit) this.cb.onCameraOrbit(-dx * 0.006);
-    });
-    window.addEventListener('mouseup', () => {
-      this.mouseOrbiting = false;
-    });
-  }
-
   _bindJoystick() {
     const startJoy = (id, clientX, clientY) => {
       if (this.joyTouchId !== null) return;
       this.joyTouchId = id;
       const rect = this.joyZone.getBoundingClientRect();
-      // Place floating base right where thumb landed (clamped inside zone)
-      const localX = Math.max(58, Math.min(rect.width - 58, clientX - rect.left));
-      const localY = Math.max(58, Math.min(rect.height - 58, clientY - rect.top));
+      const localX = Math.max(54, Math.min(rect.width - 54, clientX - rect.left));
+      const localY = Math.max(54, Math.min(rect.height - 54, clientY - rect.top));
       this.joyOrigin = { x: rect.left + localX, y: rect.top + localY };
 
       this.joyBase.style.left = `${localX}px`;
@@ -166,6 +107,58 @@ export class InputController {
     });
   }
 
+  _bindCameraOrbit() {
+    this.canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        for (const t of e.changedTouches) {
+          if (this.orbitTouchId === null && t.identifier !== this.joyTouchId) {
+            this.orbitTouchId = t.identifier;
+            this.orbitLastX = t.clientX;
+            break;
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
+      'touchmove',
+      (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.orbitTouchId) {
+            const dx = t.clientX - this.orbitLastX;
+            this.orbitLastX = t.clientX;
+            if (this.cb.onCameraOrbit) this.cb.onCameraOrbit(-dx * 0.0075);
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    const endOrbit = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === this.orbitTouchId) this.orbitTouchId = null;
+      }
+    };
+    window.addEventListener('touchend', endOrbit, { passive: true });
+    window.addEventListener('touchcancel', endOrbit, { passive: true });
+
+    this.canvas.addEventListener('mousedown', (e) => {
+      this.mouseOrbiting = true;
+      this.orbitLastX = e.clientX;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!this.mouseOrbiting) return;
+      const dx = e.clientX - this.orbitLastX;
+      this.orbitLastX = e.clientX;
+      if (this.cb.onCameraOrbit) this.cb.onCameraOrbit(-dx * 0.006);
+    });
+    window.addEventListener('mouseup', () => {
+      this.mouseOrbiting = false;
+    });
+  }
+
   _updateJoy(clientX, clientY) {
     const dx = clientX - this.joyOrigin.x;
     const dy = clientY - this.joyOrigin.y;
@@ -178,19 +171,20 @@ export class InputController {
     const oy = Math.sin(angle) * clamped;
     this.joyKnob.style.transform = `translate(calc(-50% + ${ox}px), calc(-50% + ${oy}px))`;
 
-    // Deadzone 12%
     const norm = clamped / maxR;
     if (norm < 0.12) {
       this.stick.x = 0;
       this.stick.y = 0;
     } else {
-      this.stick.x = Math.cos(angle) * norm;
-      this.stick.y = Math.sin(angle) * norm;
+      // Smooth proportional curve from deadzone to full throttle
+      const scaled = (norm - 0.12) / 0.88;
+      this.stick.x = Math.cos(angle) * scaled;
+      this.stick.y = Math.sin(angle) * scaled;
     }
   }
 
   _bindButtons() {
-    const bindHoldButton = (el, onDown, onUp) => {
+    const bindTapButton = (el, onDown) => {
       el.addEventListener(
         'touchstart',
         (e) => {
@@ -204,7 +198,6 @@ export class InputController {
       const release = (e) => {
         if (e) e.stopPropagation();
         el.classList.remove('pressed');
-        if (onUp) onUp();
       };
       el.addEventListener('touchend', release, { passive: true });
       el.addEventListener('touchcancel', release, { passive: true });
@@ -217,44 +210,28 @@ export class InputController {
       el.addEventListener('mouseleave', release);
     };
 
-    // Primary button: GAS when driving, Contextual Action (INTERACT / REP / PREP / RETURN) on foot
-    bindHoldButton(
-      this.btnPrimary,
-      () => {
-        if (this.isDriving) {
-          this.touchGas = true;
-        } else {
-          this.cb.onPrimaryTap();
-        }
-      },
-      () => {
-        this.touchGas = false;
+    // Primary button: HONK / YELL while driving, Context Action on foot
+    bindTapButton(this.btnPrimary, () => {
+      if (this.isDriving) {
+        if (this.cb.onHonkYell) this.cb.onHonkYell();
+      } else {
+        this.cb.onPrimaryTap();
       }
-    );
+    });
 
-    // Secondary button: BRAKE / REV when driving, YELL (Loud Talker) on foot
-    bindHoldButton(
-      this.btnSecondary,
-      () => {
-        if (this.isDriving) {
-          this.touchBrake = true;
-        } else {
-          this.cb.onYell();
-        }
-      },
-      () => {
-        this.touchBrake = false;
-      }
-    );
-
-    // Drive / Exit Camry button
-    bindHoldButton(
-      this.btnDrive,
-      () => {
+    // Secondary button: EXIT CAR while driving, YELL on foot
+    bindTapButton(this.btnSecondary, () => {
+      if (this.isDriving) {
         this.cb.onDriveToggle();
-      },
-      null
-    );
+      } else {
+        this.cb.onYell();
+      }
+    });
+
+    // Drive button (visible on foot near Camry)
+    bindTapButton(this.btnDrive, () => {
+      this.cb.onDriveToggle();
+    });
   }
 
   _bindKeyboard() {
@@ -268,12 +245,24 @@ export class InputController {
         if (code === 'KeyF') {
           this.cb.onDriveToggle();
         } else if (code === 'KeyY' || code === 'KeyQ') {
-          this.cb.onYell();
+          if (this.isDriving && this.cb.onHonkYell) {
+            this.cb.onHonkYell();
+          } else {
+            this.cb.onYell();
+          }
         } else if (code === 'KeyE') {
-          this.cb.onPrimaryTap();
-        } else if (code === 'Space' && !this.isDriving) {
-          const acted = this.cb.onPrimaryTap(true);
-          if (!acted && this.cb.onJump) this.cb.onJump();
+          if (this.isDriving && this.cb.onHonkYell) {
+            this.cb.onHonkYell();
+          } else {
+            this.cb.onPrimaryTap();
+          }
+        } else if (code === 'Space') {
+          if (this.isDriving) {
+            if (this.cb.onHonkYell) this.cb.onHonkYell();
+          } else {
+            const acted = this.cb.onPrimaryTap(true);
+            if (!acted && this.cb.onJump) this.cb.onJump();
+          }
         } else if (code === 'KeyC') {
           if (this.cb.onCameraToggle) this.cb.onCameraToggle();
         } else if (code === 'KeyM') {
@@ -288,8 +277,6 @@ export class InputController {
 
     window.addEventListener('blur', () => {
       this.keys.clear();
-      this.touchGas = false;
-      this.touchBrake = false;
       this.stick.x = 0;
       this.stick.y = 0;
     });
@@ -299,14 +286,14 @@ export class InputController {
     this.isDriving = isDriving;
 
     if (isDriving) {
-      this.btnPrimary.textContent = 'GAS';
-      this.btnPrimary.className = 'action-btn primary-btn mode-gas';
+      // Clean 2-button driving layout: HONK / YELL (primary) + EXIT CAR (secondary)
+      this.btnPrimary.textContent = 'HONK / YELL 📢';
+      this.btnPrimary.className = 'action-btn primary-btn mode-honk';
 
-      this.btnSecondary.textContent = 'BRAKE / REV';
-      this.btnSecondary.className = 'action-btn secondary-btn mode-brake';
+      this.btnSecondary.textContent = 'EXIT CAR';
+      this.btnSecondary.className = 'action-btn secondary-btn mode-exit';
 
-      this.btnDrive.textContent = 'EXIT';
-      this.btnDrive.className = 'action-btn drive-btn visible mode-exit';
+      this.btnDrive.className = 'action-btn drive-btn';
     } else {
       if (promptLabel) {
         this.btnPrimary.textContent = promptLabel;
@@ -328,8 +315,8 @@ export class InputController {
     }
   }
 
-  // Returns normalized walk vector { x, y }
-  getFootInput() {
+  // Unified directional stick + WASD/Arrow vector { x, y } used for both walking and one-stick Camry driving!
+  getMoveInput() {
     let x = this.stick.x;
     let y = this.stick.y;
 
@@ -344,24 +331,5 @@ export class InputController {
       y /= len;
     }
     return { x, y };
-  }
-
-  // Returns { throttle, brake, steer, handbrake }
-  getDriveInput() {
-    let steer = this.stick.x;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) steer -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) steer += 1;
-    steer = Math.max(-1, Math.min(1, steer));
-
-    const kbGas = this.keys.has('KeyW') || this.keys.has('ArrowUp');
-    const kbBrake = this.keys.has('KeyS') || this.keys.has('ArrowDown');
-    const kbHandbrake = this.keys.has('Space');
-
-    // Allow pushing virtual stick forward slightly as gentle gas too if player prefers 1-thumb steering + GAS button!
-    const throttle = this.touchGas || kbGas ? 1 : 0;
-    const brake = this.touchBrake || kbBrake;
-    const handbrake = kbHandbrake || (this.touchBrake && Math.abs(steer) > 0.35);
-
-    return { throttle, brake, steer, handbrake };
   }
 }

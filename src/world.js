@@ -347,23 +347,30 @@ export class SpringfieldWorld {
     addRoad(11, 87, -54, 0, 0.025);  // West Ave
     addRoad(11, 87, 54, 0, 0.025);   // East Ave
 
-    // Dashed yellow centerlines
+    // Dashed yellow centerlines (gapped cleanly at every crosswalk intersection!)
+    const nearCrosswalkX = (x, list) => list.some((cx) => Math.abs(x - cx) < 5.2);
     for (let x = -48; x <= 48; x += 6) {
-      addRoad(3.0, 0.28, x, -38, 0.035, yellowLineMat);
-      addRoad(3.0, 0.28, x, 38, 0.035, yellowLineMat);
+      if (!nearCrosswalkX(x, [-36, 35])) {
+        addRoad(3.0, 0.28, x, -38, 0.034, yellowLineMat);
+      }
+      if (!nearCrosswalkX(x, [-22, 32])) {
+        addRoad(3.0, 0.28, x, 38, 0.034, yellowLineMat);
+      }
     }
     for (let z = -30; z <= 30; z += 6) {
-      addRoad(0.28, 3.0, -54, z, 0.035, yellowLineMat);
-      addRoad(0.28, 3.0, 54, z, 0.035, yellowLineMat);
+      if (Math.abs(z) >= 5.2) {
+        addRoad(0.28, 3.0, -54, z, 0.034, yellowLineMat);
+        addRoad(0.28, 3.0, 54, z, 0.034, yellowLineMat);
+      }
     }
 
-    // Painted crosswalks at key crossings
+    // Painted crosswalks cleanly raised above asphalt & centerlines (zero z-fighting!)
     const addCrosswalk = (x, z, vertical = false) => {
       for (let i = -3; i <= 3; i++) {
         if (vertical) {
-          addRoad(2.8, 0.7, x, z + i * 1.4, 0.038, whiteStripeMat);
+          addRoad(2.8, 0.72, x, z + i * 1.4, 0.046, whiteStripeMat);
         } else {
-          addRoad(0.7, 2.8, x + i * 1.4, z, 0.038, whiteStripeMat);
+          addRoad(0.72, 2.8, x + i * 1.4, z, 0.046, whiteStripeMat);
         }
       }
     };

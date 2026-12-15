@@ -3,8 +3,8 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
-  --glass: rgba(15, 23, 42, 0.78);
-  --glass-border: rgba(255, 255, 255, 0.18);
+  --glass: rgba(15, 23, 42, 0.8);
+  --glass-border: rgba(255, 255, 255, 0.2);
   --gold: #facc15;
   --green: #4ade80;
   --red: #ef4444;
@@ -28,7 +28,7 @@ body {
   overflow: hidden;
   position: fixed;
   inset: 0;
-  background: #38bdf8;
+  background: #0f172a;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   touch-action: none;
   overscroll-behavior: none;
@@ -39,6 +39,153 @@ body {
   width: 100%;
   height: 100%;
   touch-action: none;
+}
+
+/* === Full-Bleed Title Screen / Homepage === */
+.title-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + var(--safe-top)) calc(18px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(18px + var(--safe-left));
+  background: #0f172a;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+  opacity: 1;
+}
+
+.title-screen.fade-out {
+  opacity: 0;
+  transform: scale(1.04);
+  pointer-events: none;
+}
+
+.title-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  filter: contrast(1.05) saturate(1.08);
+}
+
+.title-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center 35%, rgba(15, 23, 42, 0.25) 0%, rgba(15, 23, 42, 0.78) 85%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.35) 0%, rgba(15, 23, 42, 0.55) 55%, rgba(15, 23, 42, 0.92) 100%);
+}
+
+.title-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 560px;
+  width: 100%;
+  gap: 8px;
+}
+
+.title-kicker {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1.5px solid rgba(250, 204, 21, 0.65);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.6px;
+}
+
+.title-main {
+  margin: 2px 0 0;
+  font-size: clamp(32px, 6.8vw, 60px);
+  line-height: 0.96;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  color: #ffffff;
+  text-shadow: 0 6px 26px rgba(0, 0, 0, 0.85), 0 2px 0 #0f172a;
+}
+
+.title-main span {
+  color: var(--gold);
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.88), 0 3px 0 #78350f;
+}
+
+.title-sub {
+  font-size: clamp(14px, 2.6vw, 20px);
+  font-weight: 800;
+  color: #e2e8f0;
+  letter-spacing: 0.8px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+  margin-bottom: 10px;
+}
+
+.title-start-btn {
+  border: 3px solid #ffffff;
+  background: linear-gradient(135deg, #facc15 0%, #f97316 100%);
+  color: #0f172a;
+  font-size: clamp(17px, 3.2vw, 22px);
+  font-weight: 900;
+  letter-spacing: 1px;
+  padding: 14px 40px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 12px 32px rgba(249, 115, 22, 0.52), 0 0 0 4px rgba(250, 204, 21, 0.22);
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+  animation: startPulse 2s ease-in-out infinite;
+}
+
+.title-start-btn:active {
+  transform: scale(0.94);
+}
+
+@keyframes startPulse {
+  0%, 100% { box-shadow: 0 12px 32px rgba(249, 115, 22, 0.52), 0 0 0 0 rgba(250, 204, 21, 0.55); }
+  50% { box-shadow: 0 12px 36px rgba(249, 115, 22, 0.65), 0 0 0 12px rgba(250, 204, 21, 0); }
+}
+
+.title-pb-badge {
+  margin-top: 4px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+
+.title-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Compact Title Screen on short iPhone Landscape screens */
+@media (max-height: 450px) {
+  .title-content {
+    gap: 5px;
+  }
+  .title-main {
+    font-size: 34px;
+  }
+  .title-sub {
+    font-size: 14px;
+    margin-bottom: 6px;
+  }
+  .title-start-btn {
+    padding: 11px 32px;
+    font-size: 16px;
+  }
 }
 
 /* === Portrait Orientation Overlay === */
@@ -63,7 +210,7 @@ body {
   background: #1e293b;
   border: 2px solid var(--gold);
   border-radius: 20px;
-  padding: 28px 24px;
+  padding: 26px 22px;
   max-width: 340px;
   text-align: center;
   color: #f8fafc;
@@ -71,7 +218,7 @@ body {
 }
 
 .rotate-icon {
-  font-size: 46px;
+  font-size: 44px;
   margin-bottom: 10px;
   animation: tiltPhone 1.8s ease-in-out infinite;
 }
@@ -95,13 +242,13 @@ body {
 }
 
 .rotate-dismiss {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: #e2e8f0;
-  padding: 8px 16px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f8fafc;
+  padding: 9px 18px;
   border-radius: 10px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
 }
 
@@ -111,24 +258,43 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 20;
+  transition: opacity 0.35s ease;
+}
+
+#hud.hud-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Unified Non-Overlapping Top HUD Bar */
+.hud-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(8px + var(--safe-top)) calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: 6px;
+  pointer-events: none;
 }
 
 /* Top-Left Portrait + Stats */
 .hud-top-left {
-  position: absolute;
-  top: calc(10px + var(--safe-top));
-  left: calc(12px + var(--safe-left));
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   pointer-events: auto;
+  justify-self: start;
+  min-width: 0;
 }
 
 .portrait-frame {
   position: relative;
-  width: 64px;
-  height: 64px;
-  border-radius: 14px;
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
   background: #1e293b;
   border: 2.5px solid var(--gold);
   overflow: hidden;
@@ -156,10 +322,10 @@ body {
   right: 0;
   background: rgba(15, 23, 42, 0.85);
   color: var(--gold);
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 900;
   text-align: center;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   padding: 1px 0;
 }
 
@@ -178,54 +344,50 @@ body {
   background: var(--glass);
   border: 1.5px solid var(--glass-border);
   border-radius: 10px;
-  padding: 4px 10px;
+  padding: 3px 9px;
   color: #f8fafc;
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 5px;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  white-space: nowrap;
 }
 
 .cash-pill .stat-label {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   color: #94a3b8;
 }
 
 .cash-pill .stat-val {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 900;
   color: var(--green);
   font-variant-numeric: tabular-nums;
 }
 
 .mini-pill {
-  padding: 3px 8px;
-  font-size: 12px;
+  padding: 2px 8px;
+  font-size: 11px;
   font-weight: 800;
   color: #e2e8f0;
   font-variant-numeric: tabular-nums;
 }
 
-/* Top-Center Mini-Map + Toasts */
+/* Top-Center Mini-Map */
 .hud-top-center {
-  position: absolute;
-  top: calc(10px + var(--safe-top));
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  max-width: 44vw;
+  justify-self: center;
 }
 
 .minimap-wrap {
   background: var(--glass);
   border: 1.5px solid var(--glass-border);
-  border-radius: 12px;
-  padding: 4px 6px 3px;
+  border-radius: 11px;
+  padding: 3px 5px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -235,17 +397,32 @@ body {
 }
 
 #minimap-canvas {
-  border-radius: 7px;
+  border-radius: 6px;
   display: block;
 }
 
 .zone-label {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 900;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.5px;
   color: var(--gold);
   margin-top: 2px;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Floating Toasts & Rover Bar directly below Mini-Map */
+.hud-mid-top {
+  position: absolute;
+  top: calc(104px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: 78vw;
+  pointer-events: none;
 }
 
 .rover-bar-wrap {
@@ -253,7 +430,7 @@ body {
   border: 1.5px solid #38bdf8;
   border-radius: 10px;
   padding: 4px 8px;
-  width: 170px;
+  width: 174px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -288,7 +465,7 @@ body {
 }
 
 .toast-msg {
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   border-left: 4px solid var(--gold);
   color: #ffffff;
   padding: 6px 12px;
@@ -306,15 +483,18 @@ body {
   to { transform: translateY(0) scale(1); opacity: 1; }
 }
 
-/* Top-Right Checklist & Mute */
+/* Top-Right Toggles & Collapsible Checklist */
 .hud-top-right {
-  position: absolute;
-  top: calc(10px + var(--safe-top));
-  right: calc(12px + var(--safe-right));
+  justify-self: end;
+  position: relative;
+  pointer-events: auto;
+}
+
+.top-right-controls {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  pointer-events: auto;
+  justify-content: flex-end;
+  gap: 5px;
 }
 
 .icon-btn {
@@ -324,49 +504,57 @@ body {
   border: 1.5px solid var(--glass-border);
   background: var(--glass);
   color: #f8fafc;
-  font-size: 16px;
+  font-size: 15px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  flex-shrink: 0;
 }
 
 .checklist-card {
+  position: relative;
   background: var(--glass);
   border: 1.5px solid var(--glass-border);
-  border-radius: 12px;
-  width: 196px;
+  border-radius: 11px;
   color: #f8fafc;
-  overflow: hidden;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
+.checklist-card:not(.collapsed) {
+  width: 204px;
+}
+
 .checklist-header {
   width: 100%;
+  height: 34px;
   background: rgba(255, 255, 255, 0.06);
   border: none;
+  border-radius: 10px;
   color: var(--gold);
   font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.5px;
-  padding: 7px 10px;
+  letter-spacing: 0.4px;
+  padding: 0 10px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .checklist-items {
   list-style: none;
   margin: 0;
-  padding: 4px 8px 7px;
+  padding: 4px 6px 7px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .checklist-card.collapsed .checklist-items {
@@ -381,12 +569,29 @@ body {
   font-weight: 700;
   gap: 6px;
   color: #e2e8f0;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.checklist-item:not(.done):hover,
+.checklist-item:not(.done):active {
+  background: rgba(250, 204, 21, 0.14);
+}
+
+.checklist-item.tracked {
+  background: rgba(250, 204, 21, 0.22);
+  border-color: rgba(250, 204, 21, 0.7);
+  color: #ffffff;
 }
 
 .checklist-item.done {
   color: var(--green);
   text-decoration: line-through;
-  opacity: 0.85;
+  opacity: 0.8;
+  cursor: default;
 }
 
 .checklist-pill {
@@ -467,24 +672,24 @@ body {
 /* === Left Virtual Thumbstick === */
 .joystick-zone {
   position: absolute;
-  left: calc(12px + var(--safe-left));
+  left: calc(10px + var(--safe-left));
   bottom: calc(12px + var(--safe-bottom));
-  width: 210px;
-  height: 175px;
+  width: 200px;
+  height: 170px;
   pointer-events: auto;
   touch-action: none;
 }
 
 .joystick-base {
   position: absolute;
-  left: 84px;
-  top: 96px;
-  width: 114px;
-  height: 114px;
+  left: 82px;
+  top: 94px;
+  width: 110px;
+  height: 110px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background: rgba(15, 23, 42, 0.36);
-  border: 2.5px solid rgba(255, 255, 255, 0.32);
+  border: 2.5px solid rgba(255, 255, 255, 0.34);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
   transition: border-color 0.12s;
@@ -492,15 +697,15 @@ body {
 
 .joystick-base.active {
   border-color: var(--gold);
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(15, 23, 42, 0.54);
 }
 
 .joystick-knob {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #ffffff, #cbd5e1);
@@ -511,7 +716,7 @@ body {
 /* === Right Touch Action Buttons === */
 .right-controls {
   position: absolute;
-  right: calc(16px + var(--safe-right));
+  right: calc(14px + var(--safe-right));
   bottom: calc(16px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
@@ -527,7 +732,7 @@ body {
 }
 
 .action-btn {
-  border: 2.5px solid rgba(255, 255, 255, 0.4);
+  border: 2.5px solid rgba(255, 255, 255, 0.42);
   color: #ffffff;
   font-weight: 900;
   letter-spacing: 0.4px;
@@ -565,10 +770,10 @@ body {
   animation: btnPulse 1.2s ease-in-out infinite;
 }
 
-.primary-btn.mode-gas {
-  background: linear-gradient(145deg, #22c55e, #15803d);
-  border-color: #bbf7d0;
-  font-size: 16px;
+.primary-btn.mode-honk {
+  background: linear-gradient(145deg, #0ea5e9, #1d4ed8);
+  border-color: #bae6fd;
+  font-size: 12px;
 }
 
 @keyframes btnPulse {
@@ -577,11 +782,12 @@ body {
 }
 
 .secondary-btn {
-  width: 72px;
-  height: 72px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   font-size: 11px;
   line-height: 1.15;
+  padding: 4px;
 }
 
 .secondary-btn.mode-yell {
@@ -589,9 +795,9 @@ body {
   border-color: #bae6fd;
 }
 
-.secondary-btn.mode-brake {
-  background: linear-gradient(145deg, #ef4444, #991b1b);
-  border-color: #fecaca;
+.secondary-btn.mode-exit {
+  background: linear-gradient(145deg, #f97316, #b91c1c);
+  border-color: #fef08a;
 }
 
 .drive-btn {
@@ -614,12 +820,6 @@ body {
   background: linear-gradient(135deg, #1e293b, #0f172a);
   border-color: var(--gold);
   color: var(--gold);
-}
-
-.drive-btn.mode-exit {
-  background: linear-gradient(135deg, #f97316, #b91c1c);
-  border-color: #fef08a;
-  color: #ffffff;
 }
 
 /* === Modals (Capital Tater FB, Fal British, Bachelor Party, Report Card) === */
@@ -996,17 +1196,24 @@ body {
   font-style: italic;
 }
 
-/* Compact adjustments for short iPhone Landscape screens (~375px-430px height) */
+/* === Zero-Overlap Responsive Tweaks: Short Landscape iPhones (<=450px height) === */
 @media (max-height: 450px) {
   .portrait-frame {
-    width: 52px;
-    height: 52px;
+    width: 48px;
+    height: 48px;
   }
   .cash-pill .stat-val {
-    font-size: 15px;
+    font-size: 14px;
   }
-  .checklist-card {
-    width: 174px;
+  #minimap-canvas {
+    width: 92px;
+    height: 62px;
+  }
+  .hud-mid-top {
+    top: calc(88px + var(--safe-top));
+  }
+  .checklist-card:not(.collapsed) {
+    width: 186px;
   }
   .checklist-item {
     font-size: 10px;
@@ -1017,17 +1224,17 @@ body {
     font-size: 12px;
   }
   .secondary-btn {
-    width: 64px;
-    height: 64px;
+    width: 66px;
+    height: 66px;
     font-size: 10px;
   }
   .joystick-zone {
-    width: 180px;
-    height: 150px;
+    width: 175px;
+    height: 145px;
   }
   .joystick-base {
-    width: 98px;
-    height: 98px;
+    width: 96px;
+    height: 96px;
   }
   .joystick-knob {
     width: 44px;
@@ -1039,5 +1246,58 @@ body {
   }
   .dest-card {
     padding: 8px;
+  }
+}
+
+/* === Zero-Overlap Responsive Tweaks: Narrow Portrait iPhones (<=540px width) === */
+@media (max-width: 540px) {
+  .hud-top-bar {
+    grid-template-columns: auto 1fr auto;
+    gap: 4px;
+  }
+  .portrait-frame {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+  .cash-pill .stat-label {
+    display: none;
+  }
+  .cash-pill .stat-val {
+    font-size: 13px;
+  }
+  .mini-pill {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  #minimap-canvas {
+    width: 76px;
+    height: 52px;
+  }
+  .zone-label {
+    font-size: 7.5px;
+  }
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+  }
+  .checklist-header {
+    height: 30px;
+    font-size: 10px;
+    padding: 0 7px;
+  }
+  .checklist-card:not(.collapsed) {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 196px;
+    z-index: 40;
+  }
+  .hud-mid-top {
+    top: calc(82px + var(--safe-top));
+  }
+  .bach-grid {
+    grid-template-columns: 1fr;
   }
 }
