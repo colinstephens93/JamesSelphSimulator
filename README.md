@@ -1,5 +1,7 @@
 # James Selph Simulator
 
+**Play Live:** https://colinstephens93.github.io/JamesSelphSimulator/
+
 A lightweight, low-poly 3D open-world mini-sandbox web game set in **Springfield, VA**, built with **Three.js + Vanilla JS + Vite** for locked 60 FPS gameplay on **iPhone Safari (Landscape)** and desktop browsers.
 
 100% procedural Three.js geometry and synthesized Web Audio API sound effects — zero external model, texture, or audio URLs required.
