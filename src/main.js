@@ -1,10 +1,27 @@
 import * as THREE from 'three';
+import { PhysicsWorld } from './physics.js';
 import { SpringfieldWorld } from './world.js';
 import { Player } from './player.js';
 import { Camry } from './car.js';
 import { MissionManager } from './missions.js';
 import { InputController } from './controls.js';
 import { sound } from './audio.js';
+
+// === LocalStorage Persistence (Personal Best & Camera Preference) ===
+const STORAGE_KEY = 'james_selph_sim_stats_v1';
+function loadSavedStats() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return { bestTime: null, bestRank: null, runsCompleted: 0, camMode: 'chase' };
+}
+function saveStats(stats) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+  } catch {}
+}
+const savedStats = loadSavedStats();
 
 // === Crisp SVG Reaction Portrait Fallbacks (automatically overridden if /portraits/{state}.jpg exists!) ===
 function buildFallbackSVG(state) {
@@ -141,25 +158,28 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x7dd3fc); // Bright sunny Virginia sky
-scene.fog = new THREE.Fog(0x7dd3fc, 68, 165);
+scene.fog = new THREE.Fog(0xbae6fd, 75, 175);
 
-const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.5, 220);
+const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.5, 240);
 
 // Lightweight bright daylight rig (no heavy dynamic shadow pass — crisp blob shadows instead!)
-const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x4d7c0f, 0.95);
+const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x4d7c0f, 1.0);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
 sunLight.position.set(42, 72, 34);
 scene.add(sunLight);
 
-// === Build World, Entities & Mission Waypoint Arrow ===
-const world = new SpringfieldWorld(scene);
+// === Build Cannon Physics, World, Entities & Mission Waypoint Arrow ===
+const physics = new PhysicsWorld();
+const world = new SpringfieldWorld(scene, physics);
 const player = new Player(scene);
-const camry = new Camry(scene);
+const camry = new Camry(scene, physics);
 const portrait = new PortraitManager();
 
 // 3D golden ground compass arrow orbiting James/Camry toward nearest active mission!
@@ -189,11 +209,12 @@ function formatTime(sec) {
 function triggerLoudTalker(customLine = null) {
   sound.playLoudTalker();
   const origin = player.state === 'driving'
-    ? new THREE.Vector3(camry.position.x, camry.position.y + 2.0, camry.position.z)
+    ? new THREE.Vector3(camry.position.x, camry.position.y + 1.8, camry.position.z)
     : null;
   const burstPos = player.triggerLoudTalker(customLine, origin);
   world.onLoudTalker(burstPos, camry);
-  camShake = 0.32;
+  physics.applyRadialShockwave(burstPos, 18, 36);
+  camShake = 0.34;
 }
 
 // === HUD DOM References ===
@@ -206,8 +227,29 @@ const checklistChevron = document.getElementById('checklist-chevron');
 const zoneLabel = document.getElementById('zone-label');
 const roverBarWrap = document.getElementById('rover-bar-wrap');
 const roverBarFill = document.getElementById('rover-bar-fill');
+const speedoPill = document.getElementById('speedo-pill');
+const speedoMph = document.getElementById('speedo-mph');
+const speedoTag = document.getElementById('speedo-tag');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d');
+
+// Camera state ('chase' behind car + orbitable on foot | 'iso' classic fixed north)
+let camMode = savedStats.camMode || 'chase';
+let orbitYaw = 0; // 0 looks north (-Z), positive rotates counter-clockwise
+let smoothCarCamYaw = Math.PI; // Matches Camry initial facing (north)
+
+function toggleCameraMode() {
+  camMode = camMode === 'chase' ? 'iso' : 'chase';
+  savedStats.camMode = camMode;
+  saveStats(savedStats);
+  if (camMode === 'iso') orbitYaw = 0;
+  sound.playPop(camMode === 'chase' ? 760 : 580);
+  showToast(
+    camMode === 'chase' ? '📷 Dynamic Chase Camera (Drag to Orbit)' : '📷 Classic Isometric Camera',
+    '#38bdf8'
+  );
+}
+document.getElementById('btn-cam').addEventListener('click', toggleCameraMode);
 
 const missions = new MissionManager(scene, world, player, {
   onToast: showToast,
@@ -269,12 +311,26 @@ window.addEventListener('keydown', unlockOnce);
 
 // === Input Controller ===
 const controls = new InputController({
-  onPrimaryTap: () => {
+  onPrimaryTap: (silentIfEmpty = false) => {
     sound.unlock();
     const acted = missions.triggerPrimaryAction();
-    if (!acted && player.state === 'foot') {
-      // Friendly proximity hint if nothing in range
+    if (!acted && !silentIfEmpty && player.state === 'foot') {
       showToast('Step into a glowing yellow ring to interact!', '#94a3b8');
+    }
+    return acted;
+  },
+  onJump: () => {
+    sound.unlock();
+    if (missions.modalOpen) return;
+    if (player.jump()) {
+      sound.playPop(440);
+    }
+  },
+  onCameraToggle: toggleCameraMode,
+  onCameraOrbit: (deltaYaw) => {
+    if (missions.modalOpen) return;
+    if (camMode === 'chase' && player.state === 'foot') {
+      orbitYaw += deltaYaw;
     }
   },
   onDriveToggle: () => {
@@ -285,6 +341,7 @@ const controls = new InputController({
       const exitPos = camry.getExitPosition(world.colliders, world.bounds);
       player.position.copy(exitPos);
       player.yaw = camry.yaw;
+      orbitYaw = camry.yaw + Math.PI;
       player.setDriving(false);
       camry.setOccupied(false);
       sound.playCarEnterExit(false);
@@ -302,6 +359,7 @@ const controls = new InputController({
       }
       player.setDriving(true);
       camry.setOccupied(true);
+      smoothCarCamYaw = camry.yaw;
       sound.playCarEnterExit(true);
       showToast('Black Toyota Camry — GAS & BRAKE/DRIFT ready!', '#38bdf8');
     }
@@ -410,6 +468,14 @@ function drawMinimap(activePos, activeYaw, targets) {
 // === End-of-Run Group-Chat Report Card ===
 function showReportCard() {
   const rank = runSeconds < 135 ? 'S' : runSeconds < 210 ? 'A' : 'B';
+  const isNewPB = savedStats.bestTime === null || runSeconds < savedStats.bestTime;
+  savedStats.runsCompleted = (savedStats.runsCompleted || 0) + 1;
+  if (isNewPB) {
+    savedStats.bestTime = runSeconds;
+    savedStats.bestRank = rank;
+  }
+  saveStats(savedStats);
+
   const calfPct = player.getCalfPercent();
   const titles = [
     'Supreme Tater Moderator of Springfield',
@@ -430,7 +496,7 @@ function showReportCard() {
       <div class="modal-card report-card">
         <div class="report-top">
           <div>
-            <div class="report-kicker">💬 iMessage Group Chat • Screenshot Ready</div>
+            <div class="report-kicker">💬 iMessage Group Chat • ${isNewPB ? '🏆 NEW PERSONAL BEST!' : `PB: ${formatTime(savedStats.bestTime)}`}</div>
             <div class="report-title">${satiricalTitle}</div>
           </div>
           <div class="report-rank">${rank}</div>
@@ -486,10 +552,13 @@ function showReportCard() {
 }
 
 function resetGame() {
+  physics.resetProps();
   player.reset();
   camry.reset();
   missions.reset();
   portrait.setState('idle', 0);
+  orbitYaw = 0;
+  smoothCarCamYaw = Math.PI;
   runSeconds = 0;
   timerRunning = true;
   updateHUD();
@@ -530,20 +599,27 @@ function animate() {
     hudTimer.textContent = formatTime(runSeconds);
   }
 
-  // Update Player & Camry
+  // Update Cannon Physics + Player & Camry
   if (!missions.modalOpen) {
     if (player.state === 'foot') {
       const footInput = controls.getFootInput();
-      player.update(dt, footInput, world.colliders, world.bounds);
-      camry.update(dt, { throttle: 0, brake: false, steer: 0, handbrake: false }, world.colliders, world.bounds);
+      const moveRefYaw = camMode === 'chase' ? orbitYaw : 0;
+      player.update(dt, footInput, world.colliders, world.bounds, moveRefYaw, physics);
+      camry.applyControls(dt, { throttle: 0, brake: false, steer: 0, handbrake: false });
+      physics.step(dt);
+      camry.syncAfterPhysics(dt);
     } else {
       const driveInput = controls.getDriveInput();
-      camry.update(dt, driveInput, world.colliders, world.bounds);
+      camry.applyControls(dt, driveInput);
+      physics.step(dt);
+      camry.syncAfterPhysics(dt);
       player.position.copy(camry.position);
       player.update(dt, { x: 0, y: 0 }, world.colliders, world.bounds);
     }
   } else {
-    // Still animate Loud Talker shockwaves behind open modals (e.g. $600 Mexico City meltdown!)
+    // Still animate Loud Talker shockwaves & physics settling behind open modals!
+    physics.step(dt);
+    camry.syncAfterPhysics(dt);
     player.update(dt, { x: 0, y: 0 }, world.colliders, world.bounds);
   }
 
@@ -556,6 +632,27 @@ function animate() {
     roverBarFill.style.width = `${Math.round(missions.roverScatter)}%`;
   } else {
     roverBarWrap.style.display = 'none';
+  }
+
+  // Live Speedometer & Drift/Airtime indicator while driving Camry
+  if (player.state === 'driving' && !missions.modalOpen) {
+    speedoPill.style.display = 'flex';
+    const mph = Math.round(Math.abs(camry.speed) * 2.237);
+    speedoMph.textContent = mph;
+    if (camry.airTime > 0.12) {
+      speedoTag.textContent = '🚀 AIRTIME!';
+      speedoTag.style.color = '#facc15';
+    } else if (camry.isDrifting) {
+      speedoTag.textContent = '💨 DRIFT!';
+      speedoTag.style.color = '#38bdf8';
+    } else if (camry.speed < -0.6) {
+      speedoTag.textContent = 'REV';
+      speedoTag.style.color = '#f87171';
+    } else {
+      speedoTag.textContent = '';
+    }
+  } else {
+    speedoPill.style.display = 'none';
   }
 
   // Sync contextual mobile buttons
@@ -593,12 +690,62 @@ function animate() {
     navArrow.visible = false;
   }
 
-  // Smooth third-person camera (sunny crisp angle, pulls back dynamically while driving)
+  // Dynamic Chase Camera (behind Camry / orbitable on foot) OR Classic Isometric Cam
   const isDriving = player.state === 'driving';
-  const offsetY = isDriving ? 15.5 : 11.2;
-  const offsetZ = isDriving ? 17.5 : 13.0;
-  camDesired.set(activePos.x, activePos.y + offsetY, activePos.z + offsetZ);
-  camera.position.lerp(camDesired, Math.min(1, dt * 6.5));
+  if (camMode === 'chase') {
+    if (isDriving) {
+      // Smoothly swing chase cam behind the Camry's rear TATER1 bumper!
+      let diff = camry.yaw - smoothCarCamYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      smoothCarCamYaw += diff * Math.min(1, dt * 4.8);
+
+      const distBack = 11.4 + Math.min(2.6, Math.abs(camry.speed) * 0.08);
+      const heightUp = 6.2 + Math.min(1.4, Math.abs(camry.speed) * 0.04);
+      camDesired.set(
+        activePos.x - Math.sin(smoothCarCamYaw) * distBack,
+        Math.max(2.5, activePos.y + heightUp),
+        activePos.z - Math.cos(smoothCarCamYaw) * distBack
+      );
+      camTarget.set(
+        activePos.x + Math.sin(smoothCarCamYaw) * 3.8,
+        activePos.y + 1.35,
+        activePos.z + Math.cos(smoothCarCamYaw) * 3.8
+      );
+
+      // Subtle dynamic FOV widen at high speed
+      const targetFov = 54 + Math.min(10, Math.abs(camry.speed) * 0.34);
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+    } else {
+      // 3rd-person orbit camera around James on foot
+      const dist = 12.6;
+      const heightUp = 9.4;
+      camDesired.set(
+        activePos.x + Math.sin(orbitYaw) * dist,
+        activePos.y + heightUp,
+        activePos.z + Math.cos(orbitYaw) * dist
+      );
+      camTarget.set(activePos.x, activePos.y + 1.5, activePos.z);
+
+      if (Math.abs(camera.fov - 54) > 0.05) {
+        camera.fov += (54 - camera.fov) * Math.min(1, dt * 6);
+        camera.updateProjectionMatrix();
+      }
+    }
+  } else {
+    // Classic fixed north-facing suburban sandbox view
+    const offsetY = isDriving ? 15.5 : 11.2;
+    const offsetZ = isDriving ? 17.5 : 13.0;
+    camDesired.set(activePos.x, activePos.y + offsetY, activePos.z + offsetZ);
+    camTarget.set(activePos.x, activePos.y + 1.2, activePos.z - 1.2);
+    if (Math.abs(camera.fov - 54) > 0.05) {
+      camera.fov += (54 - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  camera.position.lerp(camDesired, Math.min(1, dt * (isDriving ? 8.0 : 6.8)));
 
   if (camShake > 0) {
     camShake = Math.max(0, camShake - dt * 1.4);
@@ -606,7 +753,6 @@ function animate() {
     camera.position.y += (Math.random() - 0.5) * camShake * 1.1;
   }
 
-  camTarget.set(activePos.x, activePos.y + 1.2, activePos.z - 1.2);
   camera.lookAt(camTarget);
 
   updateZoneBanner(activePos);

@@ -2,7 +2,7 @@
 
 export class InputController {
   constructor(callbacks) {
-    this.cb = callbacks; // { onPrimaryTap, onDriveToggle, onYell, onChecklistToggle }
+    this.cb = callbacks; // { onPrimaryTap, onDriveToggle, onYell, onChecklistToggle, onCameraToggle, onCameraOrbit, onJump }
 
     // Normalized stick vector (-1..1, X right, Y down/south)
     this.stick = { x: 0, y: 0 };
@@ -12,11 +12,15 @@ export class InputController {
     this.touchGas = false;
     this.touchBrake = false;
 
-    // Active touch tracking for floating virtual joystick
+    // Active touch tracking for floating virtual joystick & camera orbit swipe
     this.joyTouchId = null;
     this.joyOrigin = { x: 0, y: 0 };
     this.joyRadius = 52;
+    this.orbitTouchId = null;
+    this.orbitLastX = 0;
+    this.mouseOrbiting = false;
 
+    this.canvas = document.getElementById('game-canvas');
     this.joyZone = document.getElementById('joystick-zone');
     this.joyBase = document.getElementById('joystick-base');
     this.joyKnob = document.getElementById('joystick-knob');
@@ -28,8 +32,63 @@ export class InputController {
     this.isDriving = false;
 
     this._bindJoystick();
+    this._bindCameraOrbit();
     this._bindButtons();
     this._bindKeyboard();
+  }
+
+  _bindCameraOrbit() {
+    // Swipe/drag directly on the 3D canvas to smoothly orbit camera around James
+    this.canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        for (const t of e.changedTouches) {
+          if (this.orbitTouchId === null && t.identifier !== this.joyTouchId) {
+            this.orbitTouchId = t.identifier;
+            this.orbitLastX = t.clientX;
+            break;
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
+      'touchmove',
+      (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.orbitTouchId) {
+            const dx = t.clientX - this.orbitLastX;
+            this.orbitLastX = t.clientX;
+            if (this.cb.onCameraOrbit) this.cb.onCameraOrbit(-dx * 0.0075);
+          }
+        }
+      },
+      { passive: true }
+    );
+
+    const endOrbit = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === this.orbitTouchId) this.orbitTouchId = null;
+      }
+    };
+    window.addEventListener('touchend', endOrbit, { passive: true });
+    window.addEventListener('touchcancel', endOrbit, { passive: true });
+
+    // Desktop mouse-drag orbit on canvas
+    this.canvas.addEventListener('mousedown', (e) => {
+      this.mouseOrbiting = true;
+      this.orbitLastX = e.clientX;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!this.mouseOrbiting) return;
+      const dx = e.clientX - this.orbitLastX;
+      this.orbitLastX = e.clientX;
+      if (this.cb.onCameraOrbit) this.cb.onCameraOrbit(-dx * 0.006);
+    });
+    window.addEventListener('mouseup', () => {
+      this.mouseOrbiting = false;
+    });
   }
 
   _bindJoystick() {
@@ -210,8 +269,13 @@ export class InputController {
           this.cb.onDriveToggle();
         } else if (code === 'KeyY' || code === 'KeyQ') {
           this.cb.onYell();
-        } else if (code === 'KeyE' || (code === 'Space' && !this.isDriving)) {
+        } else if (code === 'KeyE') {
           this.cb.onPrimaryTap();
+        } else if (code === 'Space' && !this.isDriving) {
+          const acted = this.cb.onPrimaryTap(true);
+          if (!acted && this.cb.onJump) this.cb.onJump();
+        } else if (code === 'KeyC') {
+          if (this.cb.onCameraToggle) this.cb.onCameraToggle();
         } else if (code === 'KeyM') {
           this.cb.onChecklistToggle();
         }

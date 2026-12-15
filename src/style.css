@@ -404,6 +404,45 @@ body {
   color: var(--green);
 }
 
+/* Live Camry Speedometer Pill */
+.speedo-pill {
+  position: absolute;
+  bottom: calc(36px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--glass);
+  border: 1.5px solid var(--gold);
+  border-radius: 999px;
+  padding: 4px 14px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: #f8fafc;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.speedo-mph {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.speedo-unit {
+  font-size: 10px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.speedo-tag {
+  font-size: 10px;
+  font-weight: 900;
+  color: #38bdf8;
+  margin-left: 4px;
+}
+
 /* Desktop hint */
 .desktop-hint {
   position: absolute;

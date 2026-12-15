@@ -30,7 +30,15 @@ npm run preview
 | Context Action / Gas | Right primary button (`INTERACT` / `GAS` / `REP` / `PREP` / `RETURN`) | `E` / `Space` (or `W` in Camry) |
 | Drive / Exit Camry | `DRIVE` / `EXIT` pill button | `F` |
 | Loud Talker / Brake-Drift | Right secondary button (`YELL` on foot / `BRAKE / REV` in Camry) | `Y` / `Q` (on foot), `S` / `Space` (in Camry) |
+| Jump / Orbit Camera / Cam Mode | Swipe canvas to orbit • Tap `📷` button to toggle Chase/Iso | `Space` Jump • Drag canvas to orbit • `C` Cam Mode |
 | Collapse Mission Checklist | Tap checklist header | `M` |
+
+## Physics & Engine Features
+
+- **`cannon-es` Rigid-Body Physics (`src/physics.js`)**: Separated visual meshes and `phy-bodies` with `SAPBroadphase` + body sleeping for locked 60 FPS on iPhone Safari.
+- **4-Wheel `RaycastVehicle` Black Toyota Camry**: Real spring suspension, speed-sensitive steering, rear-wheel slip handbrake drifting, live MPH speedometer/airtime HUD, and a South Blvd stunt ramp.
+- **Interactive Physics Props & Loud Talker Impulse**: Shopping carts, traffic cones, seltzer boxes, bourbon coolers, and trash bins can be knocked around or blasted sky-high by James's Loud Talker radial shockwave.
+- **Dynamic Chase / Orbit Camera + LocalStorage PB**: Smooth chase cam behind the Camry, touch-drag orbit on foot, ACES filmic tone mapping with procedural sky & clouds, and saved Personal Best times.
 
 ## Optional Custom Reaction Portraits
 

@@ -94,14 +94,16 @@ function createSpeechBubble(text) {
 }
 
 export class SpringfieldWorld {
-  constructor(scene) {
+  constructor(scene, physics) {
     this.scene = scene;
+    this.physics = physics;
     this.bounds = { minX: -72, maxX: 72, minZ: -74, maxZ: 74 };
     this.colliders = [];
     this.npcs = [];
     this.parkedCars = [];
     this.floatingSigns = [];
     this.benchPressSpots = [];
+    this.clouds = [];
 
     // Landmark positions for mini-map and missions
     this.landmarks = [
@@ -132,6 +134,7 @@ export class SpringfieldWorld {
       ],
     };
 
+    this._buildSkyAndClouds();
     this._buildTerrainAndRoads();
     this._buildHomeBase();
     this._buildCostco();
@@ -139,10 +142,165 @@ export class SpringfieldWorld {
     this._buildGym();
     this._buildLakeAccotink();
     this._buildPerimeterFoliage();
+    this._buildPhysicsPropsAndRamp();
+    if (this.physics) {
+      this.physics.addPerimeterBounds(this.bounds);
+    }
   }
 
-  addCollider(minX, maxX, minZ, maxZ) {
+  addCollider(minX, maxX, minZ, maxZ, height = 6) {
     this.colliders.push({ minX, maxX, minZ, maxZ });
+    if (this.physics) {
+      const w = maxX - minX;
+      const d = maxZ - minZ;
+      this.physics.addStaticBox((minX + maxX) / 2, height / 2, (minZ + maxZ) / 2, w, height, d);
+    }
+  }
+
+  _buildSkyAndClouds() {
+    // Procedural sunny Virginia sky dome (vertical gradient canvas texture)
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 4;
+    skyCanvas.height = 256;
+    const ctx = skyCanvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, '#1d4ed8');
+    grad.addColorStop(0.42, '#38bdf8');
+    grad.addColorStop(0.68, '#bae6fd');
+    grad.addColorStop(1.0, '#fef3c7');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 4, 256);
+
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(185, 16, 12),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+    );
+    this.scene.add(skyDome);
+
+    // Fluffy low-poly clouds drifting overhead
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+    const cloudSpots = [
+      [-45, 34, -30, 1.3],
+      [28, 38, -42, 1.15],
+      [55, 32, 12, 1.4],
+      [-52, 36, 35, 1.2],
+      [6, 40, 48, 1.35],
+      [-15, 35, -60, 1.1],
+    ];
+    cloudSpots.forEach(([x, y, z, s], idx) => {
+      const g = new THREE.Group();
+      const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(3.4, 0), cloudMat);
+      const b2 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.5, 0), cloudMat);
+      b2.position.set(2.8, -0.5, 0.4);
+      const b3 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3, 0), cloudMat);
+      b3.position.set(-2.7, -0.4, -0.3);
+      g.add(b1, b2, b3);
+      g.scale.set(s * 1.4, s * 0.65, s);
+      g.position.set(x, y, z);
+      this.scene.add(g);
+      this.clouds.push({ group: g, speed: 0.8 + (idx % 3) * 0.35 });
+    });
+  }
+
+  _buildPhysicsPropsAndRamp() {
+    if (!this.physics) return;
+
+    // 1. Stunt Jump Ramp on South Springfield Blvd (launch the Black Camry!)
+    const rampX = 4;
+    const rampZ = 38;
+    const rampW = 5.4;
+    const rampLen = 7.4;
+    const rampThick = 0.55;
+    const rampTilt = 0.24; // Smooth launch angle (~13.8 degrees)
+    const rampMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(rampLen, rampThick, rampW),
+      flatMat(0xf59e0b)
+    );
+    rampMesh.position.set(rampX, 0.62, rampZ);
+    rampMesh.rotation.z = rampTilt;
+    this.scene.add(rampMesh);
+
+    // Bold black/yellow hazard chevron stripe on top of ramp
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(rampLen * 0.85, 0.06, 0.8),
+      new THREE.MeshBasicMaterial({ color: 0x111827 })
+    );
+    stripe.position.set(rampX, 0.92, rampZ);
+    stripe.rotation.z = rampTilt;
+    this.scene.add(stripe);
+
+    this.physics.addStaticBox(rampX, 0.62, rampZ, rampLen, rampThick, rampW, 0, 0, rampTilt);
+
+    // Helper: Traffic Cone (knockable + blastable with Loud Talker!)
+    const addCone = (x, z) => {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.55), flatMat(0x1e293b));
+      base.position.y = -0.32;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.68, 7), flatMat(0xf97316));
+      cone.position.y = 0.04;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.14, 7), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      band.position.y = 0.08;
+      g.add(base, cone, band);
+      this.scene.add(g);
+      this.physics.addDynamicProp(g, { x: 0.26, y: 0.36, z: 0.26 }, { mass: 3.5, x, y: 0.38, z });
+    };
+
+    // Helper: Costco Shopping Cart (knockable!)
+    const addCart = (x, z, yaw = 0) => {
+      const g = new THREE.Group();
+      const basket = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.52, 1.05), flatMat(0xdc2626));
+      basket.position.y = 0.24;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.95), flatMat(0x94a3b8));
+      frame.position.y = -0.22;
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.08), flatMat(0x1d4ed8));
+      handle.position.set(0, 0.55, -0.5);
+      g.add(basket, frame, handle);
+      this.scene.add(g);
+      this.physics.addDynamicProp(g, { x: 0.4, y: 0.48, z: 0.54 }, { mass: 7.5, x, y: 0.52, z, yaw });
+    };
+
+    // Helper: Seltzer Box / Bourbon Cooler prop
+    const addBoxProp = (x, z, color, w = 0.78, h = 0.56, d = 0.54, mass = 5.5, y = 0.32) => {
+      const g = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), flatMat(color));
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.08, d + 0.04), flatMat(0xf8fafc));
+      lid.position.y = h / 2;
+      g.add(box, lid);
+      this.scene.add(g);
+      this.physics.addDynamicProp(g, { x: w / 2, y: h / 2, z: d / 2 }, { mass, x, y, z });
+    };
+
+    // Scatter interactive physics props across Springfield!
+    // Home Base driveway recycling & trash bins
+    addBoxProp(-7.8, 46.5, 0x2563eb, 0.65, 0.95, 0.65, 6, 0.5);
+    addBoxProp(-6.9, 46.5, 0x334155, 0.65, 0.95, 0.65, 6, 0.5);
+
+    // Stunt ramp flanking cones
+    addCone(0.2, 34.8);
+    addCone(0.2, 41.2);
+    addCone(8.2, 34.8);
+    addCone(8.2, 41.2);
+
+    // Costco shopping carts & seltzer crate pyramid in lot
+    addCart(-38, -46.5, 0.15);
+    addCart(-36.5, -46.5, -0.1);
+    addCart(-35, -46.5, 0.05);
+    addBoxProp(-31.5, -47.5, 0x0ea5e9, 0.8, 0.5, 0.55, 4.5, 0.3);
+    addBoxProp(-31.5, -47.5, 0x22c55e, 0.8, 0.5, 0.55, 4.5, 0.85);
+    addBoxProp(-30.5, -47.5, 0xf43f5e, 0.8, 0.5, 0.55, 4.5, 0.3);
+
+    // VA ABC Bourbon Tater coolers & cones
+    addBoxProp(27.5, -53.8, 0xdc2626, 0.85, 0.55, 0.52, 6, 0.32);
+    addBoxProp(41.2, -54.2, 0x0284c7, 0.85, 0.55, 0.52, 6, 0.32);
+    addCone(25.5, -46.0);
+    addCone(44.0, -46.0);
+
+    // Gym outdoor cones & medicine balls
+    addCone(21.5, 47.0);
+    addCone(44.5, 47.0);
+    addBoxProp(23.2, 48.2, 0x1e293b, 0.65, 0.65, 0.65, 8, 0.36);
   }
 
   _addBox(w, h, d, color, x, y, z, collide = false) {
@@ -864,6 +1022,12 @@ export class SpringfieldWorld {
   }
 
   update(dt, elapsed) {
+    // Gently drift low-poly Virginia clouds across the sky
+    for (const c of this.clouds) {
+      c.group.position.x += c.speed * dt;
+      if (c.group.position.x > 115) c.group.position.x = -115;
+    }
+
     // Gently bob floating landmark signs
     for (const item of this.floatingSigns) {
       item.sprite.position.y = item.baseY + Math.sin(elapsed * 2.1 + item.phase) * 0.25;

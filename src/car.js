@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
 import { sharedBlobShadowTex } from './player.js';
 import { sound } from './audio.js';
 
@@ -21,158 +22,153 @@ function createPlateTexture(text) {
   return new THREE.CanvasTexture(canvas);
 }
 
+// Upgraded Black Toyota Camry powered by cannon-es RaycastVehicle (4-wheel spring suspension + drift)
 export class Camry {
-  constructor(scene) {
+  constructor(scene, physics) {
     this.scene = scene;
+    this.physics = physics;
+
+    // Visual chassis root synced to chassisBody
     this.group = new THREE.Group();
-    this.position = this.group.position;
-
-    // Spawn parked cleanly in Home Base driveway facing north
-    this.spawnPos = new THREE.Vector3(-12.5, 0, 49.5);
-    this.position.copy(this.spawnPos);
+    this.position = new THREE.Vector3(-12.5, 0.72, 49.5);
+    this.spawnPos = new THREE.Vector3(-12.5, 0.72, 49.5);
     this.yaw = Math.PI;
-
-    // Arcade driving physics state
     this.speed = 0;
-    this.maxSpeed = 27;
-    this.maxReverse = -10;
-    this.accel = 28;
-    this.brakeForce = 36;
-    this.steerAngle = 0;
-    this.driftAngle = 0;
+    this.maxSpeed = 29;
+    this.maxReverse = -11;
+
     this.isOccupied = false;
     this.bumpCooldown = 0;
     this.alarmFlashTimer = 0;
-
-    // Drift smoke pool (lightweight)
     this.smokePuffs = [];
     this.smokeTimer = 0;
+    this.isDrifting = false;
+    this.airTime = 0;
 
-    this._buildMesh();
+    this._buildVisuals();
+    this._buildPhysicsVehicle();
+
     this.scene.add(this.group);
+    this._syncVisualsFromPhysics();
   }
 
-  _buildMesh() {
-    const flat = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+  _buildVisuals() {
+    const flat = (color, opts = {}) =>
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.42,
+        metalness: 0.25,
+        flatShading: true,
+        ...opts,
+      });
 
-    const bodyBlack = flat(0x181c24);
-    const trimDark = flat(0x0f172a);
-    const glassMat = new THREE.MeshLambertMaterial({
+    const bodyBlack = flat(0x141821, { roughness: 0.26, metalness: 0.5 });
+    const trimDark = flat(0x0f172a, { roughness: 0.6, metalness: 0.1 });
+    const glassMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
+      roughness: 0.15,
+      metalness: 0.6,
       flatShading: true,
-      emissive: 0x0c4a6e,
-      emissiveIntensity: 0.25,
     });
-    const tireMat = flat(0x111827);
-    const rimMat = flat(0xcbd5e1);
-    const chromeMat = flat(0xe2e8f0);
+    const chromeMat = flat(0xe2e8f0, { roughness: 0.15, metalness: 0.85 });
 
-    // Blob shadow under Camry
-    const shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.1, 5.4),
+    // Ground contact blob shadow (stays flat on road under Camry even when jumping!)
+    this.shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 5.5),
       new THREE.MeshBasicMaterial({
         map: sharedBlobShadowTex,
         transparent: true,
         depthWrite: false,
       })
     );
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.03;
-    this.group.add(shadow);
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.set(this.spawnPos.x, 0.04, this.spawnPos.z);
+    this.scene.add(this.shadow);
 
+    // Visual body offset slightly relative to physics chassis center
     this.chassis = new THREE.Group();
+    this.chassis.position.y = -0.14;
     this.group.add(this.chassis);
 
-    // Main lower sedan body (forward is +Z in local space)
-    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.64, 4.45), bodyBlack);
-    lowerBody.position.set(0, 0.62, 0);
+    // Lower sedan body (forward is +Z)
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.64, 4.46), bodyBlack);
+    lowerBody.position.set(0, 0.2, 0);
     this.chassis.add(lowerBody);
 
-    // Sleek sculpted hood slope
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.4), bodyBlack);
-    hood.position.set(0, 0.96, 1.32);
+    // Sculpted Camry hood
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.14, 1.42), bodyBlack);
+    hood.position.set(0, 0.54, 1.32);
     hood.rotation.x = 0.08;
     this.chassis.add(hood);
 
-    // Cabin roof & greenhouse
+    // Cabin roof & pillars
     const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.56, 2.05), bodyBlack);
-    cabin.position.set(0, 1.18, -0.18);
+    cabin.position.set(0, 0.76, -0.18);
     this.chassis.add(cabin);
 
-    // Tinted windows (front, rear, sides)
+    // Tinted glass
     const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.44, 0.08), glassMat);
-    frontGlass.position.set(0, 1.16, 0.85);
+    frontGlass.position.set(0, 0.74, 0.85);
     frontGlass.rotation.x = -0.34;
-    this.chassis.add(frontGlass);
-
     const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.42, 0.08), glassMat);
-    rearGlass.position.set(0, 1.16, -1.2);
+    rearGlass.position.set(0, 0.74, -1.2);
     rearGlass.rotation.x = 0.34;
-    this.chassis.add(rearGlass);
-
     const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.38, 1.52), glassMat);
-    sideGlass.position.set(0, 1.19, -0.18);
-    this.chassis.add(sideGlass);
+    sideGlass.position.set(0, 0.77, -0.18);
+    this.chassis.add(frontGlass, rearGlass, sideGlass);
 
-    // Sporty Camry XSE front grille + chrome badge
+    // Front grille & chrome Toyota emblem
     const grille = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.1), trimDark);
-    grille.position.set(0, 0.52, 2.22);
-    this.chassis.add(grille);
-
+    grille.position.set(0, 0.1, 2.23);
     const emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 8), chromeMat);
     emblem.rotation.x = Math.PI / 2;
-    emblem.position.set(0, 0.72, 2.23);
-    this.chassis.add(emblem);
-
-    // Subtle sporty trunk spoiler lip
-    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.08, 0.22), trimDark);
-    spoiler.position.set(0, 1.0, -2.14);
-    this.chassis.add(spoiler);
+    emblem.position.set(0, 0.3, 2.24);
+    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.08, 0.22), trimDark);
+    spoiler.position.set(0, 0.58, -2.14);
+    this.chassis.add(grille, emblem, spoiler);
 
     // Virginia License Plate: TATER1
     const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.56, 0.28),
+      new THREE.PlaneGeometry(0.58, 0.29),
       new THREE.MeshBasicMaterial({ map: createPlateTexture('TATER1') })
     );
-    plate.position.set(0, 0.58, -2.24);
+    plate.position.set(0, 0.18, -2.25);
     plate.rotation.y = Math.PI;
     this.chassis.add(plate);
 
-    // Headlights & Taillights
+    // Headlights & Brake/Taillights
     this.headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
     this.taillightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
     const hlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.1), this.headlightMat);
-    hlLeft.position.set(-0.68, 0.72, 2.21);
+    hlLeft.position.set(-0.68, 0.3, 2.22);
     const hlRight = hlLeft.clone();
     hlRight.position.x = 0.68;
-    this.chassis.add(hlLeft, hlRight);
-
     const tlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, 0.1), this.taillightMat);
-    tlLeft.position.set(-0.66, 0.74, -2.22);
+    tlLeft.position.set(-0.66, 0.32, -2.23);
     const tlRight = tlLeft.clone();
     tlRight.position.x = 0.66;
-    this.chassis.add(tlLeft, tlRight);
+    this.chassis.add(hlLeft, hlRight, tlLeft, tlRight);
 
-    // Headlight flash cones (shown during Loud Talker alarm or driving at full tilt)
+    // Headlight beams
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfef08a,
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.3,
       depthWrite: false,
     });
     this.beamGroup = new THREE.Group();
-    const beamGeo = new THREE.ConeGeometry(0.95, 3.6, 8, 1, true);
+    const beamGeo = new THREE.ConeGeometry(0.95, 3.8, 8, 1, true);
     beamGeo.rotateX(-Math.PI / 2);
     const bL = new THREE.Mesh(beamGeo, beamMat);
-    bL.position.set(-0.68, 0.65, 4.0);
+    bL.position.set(-0.68, 0.24, 4.1);
     const bR = bL.clone();
     bR.position.x = 0.68;
     this.beamGroup.add(bL, bR);
     this.beamGroup.visible = false;
     this.chassis.add(this.beamGroup);
 
-    // Mini James head visible inside driver seat when occupied!
+    // Mini James driver head visible inside cabin when occupied
     this.driverHead = new THREE.Group();
     const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), flat(0xf1c29b));
     const hairMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.34), flat(0x231b16));
@@ -180,41 +176,105 @@ export class Camry {
     const beardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.15, 0.34), flat(0x1f1713));
     beardMesh.position.y = -0.11;
     this.driverHead.add(headMesh, hairMesh, beardMesh);
-    this.driverHead.position.set(0.36, 1.18, -0.05);
+    this.driverHead.position.set(0.36, 0.76, -0.05);
     this.driverHead.visible = false;
     this.chassis.add(this.driverHead);
 
-    // 4 Wheels (front pair steers, all spin)
-    this.wheelPivots = [];
+    // 4 independent wheel meshes synced directly to RaycastVehicle world transforms!
+    const tireMat = flat(0x111827, { roughness: 0.85, metalness: 0.05 });
+    const rimMat = flat(0xcbd5e1, { roughness: 0.25, metalness: 0.75 });
+    const tireGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.28, 14);
+    tireGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.3, 8);
+    rimGeo.rotateZ(Math.PI / 2);
+    const spokeGeo = new THREE.BoxGeometry(0.31, 0.34, 0.07);
+
     this.wheelMeshes = [];
-    const wheelCoords = [
-      [-1.02, 0.36, 1.38, true],
-      [1.02, 0.36, 1.38, true],
-      [-1.02, 0.36, -1.36, false],
-      [1.02, 0.36, -1.36, false],
+    for (let i = 0; i < 4; i++) {
+      const wheelGroup = new THREE.Group();
+      wheelGroup.add(
+        new THREE.Mesh(tireGeo, tireMat),
+        new THREE.Mesh(rimGeo, rimMat),
+        new THREE.Mesh(spokeGeo, trimDark)
+      );
+      this.scene.add(wheelGroup);
+      this.wheelMeshes.push(wheelGroup);
+    }
+  }
+
+  _buildPhysicsVehicle() {
+    this.chassisBody = new CANNON.Body({
+      mass: 420,
+      material: this.physics.chassisMat,
+      position: new CANNON.Vec3(this.spawnPos.x, this.spawnPos.y, this.spawnPos.z),
+      linearDamping: 0.08,
+      angularDamping: 0.35,
+    });
+
+    // Main chassis hull collider (placed slightly higher so center of mass sits low -> anti-rollover!)
+    this.chassisBody.addShape(
+      new CANNON.Box(new CANNON.Vec3(1.0, 0.42, 2.2)),
+      new CANNON.Vec3(0, 0.22, 0)
+    );
+    this.chassisBody.quaternion.setFromEuler(0, this.yaw, 0);
+
+    // Impact bump audio when slamming into curbs/walls/props
+    this.chassisBody.addEventListener('collide', (e) => {
+      const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
+      if (impact > 4.2 && this.bumpCooldown <= 0) {
+        sound.playBump();
+        this.bumpCooldown = 0.28;
+      }
+    });
+
+    this.vehicle = new CANNON.RaycastVehicle({
+      chassisBody: this.chassisBody,
+      indexRightAxis: 0,
+      indexUpAxis: 1,
+      indexForwardAxis: 2,
+    });
+
+    const wheelOptions = {
+      radius: 0.37,
+      directionLocal: new CANNON.Vec3(0, -1, 0),
+      suspensionStiffness: 42,
+      suspensionRestLength: 0.38,
+      frictionSlip: 3.6,
+      dampingRelaxation: 3.4,
+      dampingCompression: 4.5,
+      maxSuspensionForce: 100000,
+      rollInfluence: 0.08,
+      axleLocal: new CANNON.Vec3(1, 0, 0),
+      chassisConnectionPointLocal: new CANNON.Vec3(),
+      maxSuspensionTravel: 0.32,
+      customSlidingRotationalSpeed: -30,
+      useCustomSlidingRotationalSpeed: true,
+    };
+
+    // Wheel order: 0 FL, 1 FR, 2 RL, 3 RR (+Z is front)
+    const wheelPositions = [
+      [1.02, 0.06, 1.4],   // Front-Left
+      [-1.02, 0.06, 1.4],  // Front-Right
+      [1.02, 0.06, -1.36], // Rear-Left
+      [-1.02, 0.06, -1.36], // Rear-Right
     ];
 
-    const tireGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12);
-    tireGeo.rotateZ(Math.PI / 2);
-    const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.3, 8);
-    rimGeo.rotateZ(Math.PI / 2);
-
-    wheelCoords.forEach(([x, y, z, isFront]) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, y, z);
-      const wheel = new THREE.Group();
-      wheel.add(new THREE.Mesh(tireGeo, tireMat), new THREE.Mesh(rimGeo, rimMat));
-      pivot.add(wheel);
-      this.group.add(pivot);
-      this.wheelPivots.push({ pivot, isFront });
-      this.wheelMeshes.push(wheel);
+    wheelPositions.forEach(([x, y, z]) => {
+      this.vehicle.addWheel({
+        ...wheelOptions,
+        chassisConnectionPointLocal: new CANNON.Vec3(x, y, z),
+      });
     });
+
+    this.vehicle.addToWorld(this.physics.world);
   }
 
   setOccupied(occupied) {
     this.isOccupied = occupied;
     this.driverHead.visible = occupied;
-    if (!occupied) {
+    if (occupied) {
+      this.chassisBody.wakeUp();
+    } else {
       sound.setEngineRunning(false);
     }
   }
@@ -223,27 +283,152 @@ export class Camry {
     this.alarmFlashTimer = 1.05;
   }
 
+  getForwardVector(out = new THREE.Vector3()) {
+    out.set(0, 0, 1).applyQuaternion(this.group.quaternion);
+    return out;
+  }
+
   getExitPosition(worldColliders, bounds) {
-    // Try driver left side first, then right side, then behind
     const offsets = [
-      new THREE.Vector3(2.1, 0, 0),
-      new THREE.Vector3(-2.1, 0, 0),
-      new THREE.Vector3(0, 0, -3.1),
-      new THREE.Vector3(0, 0, 3.1),
+      new THREE.Vector3(2.2, 0, 0),
+      new THREE.Vector3(-2.2, 0, 0),
+      new THREE.Vector3(0, 0, -3.2),
+      new THREE.Vector3(0, 0, 3.2),
     ];
     for (const off of offsets) {
       off.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
       const tx = this.position.x + off.x;
       const tz = this.position.z + off.z;
-      if (!this._pointBlocked(tx, tz, 0.6, worldColliders, bounds)) {
+      if (!this._pointBlocked(tx, tz, 0.65, worldColliders, bounds)) {
         return new THREE.Vector3(tx, 0, tz);
       }
     }
-    return new THREE.Vector3(this.position.x, 0, this.position.z + 2.5);
+    return new THREE.Vector3(this.position.x, 0, this.position.z + 2.6);
   }
 
-  update(dt, driveInput, worldColliders, bounds) {
+  // Apply controls BEFORE physics.step(dt)
+  applyControls(dt, driveInput) {
     if (this.bumpCooldown > 0) this.bumpCooldown -= dt;
+
+    // Compute signed forward speed along chassis +Z
+    const forward = new CANNON.Vec3(0, 0, 1);
+    this.chassisBody.quaternion.vmult(forward, forward);
+    const vel = this.chassisBody.velocity;
+    const forwardSpeed = vel.dot(forward);
+    this.speed = forwardSpeed;
+
+    const throttle = this.isOccupied ? driveInput.throttle : 0;
+    const brake = this.isOccupied ? driveInput.brake : false;
+    const steer = this.isOccupied ? driveInput.steer : 0; // -1 left, +1 right
+    const handbrake = this.isOccupied ? driveInput.handbrake : false;
+
+    // Speed-sensitive steering angle (tight at low speed, stable at high speed)
+    const speedNorm = Math.min(1, Math.abs(forwardSpeed) / this.maxSpeed);
+    const maxSteer = THREE.MathUtils.lerp(0.56, 0.3, speedNorm);
+    const steerVal = -steer * maxSteer;
+    this.vehicle.setSteeringValue(steerVal, 0);
+    this.vehicle.setSteeringValue(steerVal, 1);
+
+    // Engine & braking forces (Note: negative engineForce drives along +Z forward!)
+    let engineForce = 0;
+    let frontBrake = 0;
+    let rearBrake = 0;
+
+    if (this.isOccupied) {
+      if (throttle > 0.05) {
+        if (forwardSpeed < this.maxSpeed) {
+          // Strong punchy arcade acceleration (AWD feel across all 4 wheels!)
+          engineForce = -2200 * throttle;
+        }
+      } else if (brake) {
+        if (forwardSpeed > 1.8) {
+          frontBrake = 38;
+          rearBrake = 45;
+        } else if (forwardSpeed > this.maxReverse) {
+          engineForce = 1550; // Reverse!
+        }
+      } else {
+        // Gentle coasting drag
+        frontBrake = 2.8;
+        rearBrake = 2.8;
+      }
+
+      if (handbrake && Math.abs(forwardSpeed) > 4.5) {
+        rearBrake = 32;
+      }
+    } else {
+      // Parking brake engaged when James is on foot
+      frontBrake = 45;
+      rearBrake = 45;
+    }
+
+    // Apply engine force (Front + Rear for responsive hill/ramp climbs)
+    this.vehicle.applyEngineForce(engineForce * 0.55, 0);
+    this.vehicle.applyEngineForce(engineForce * 0.55, 1);
+    this.vehicle.applyEngineForce(engineForce * 0.45, 2);
+    this.vehicle.applyEngineForce(engineForce * 0.45, 3);
+
+    this.vehicle.setBrake(frontBrake, 0);
+    this.vehicle.setBrake(frontBrake, 1);
+    this.vehicle.setBrake(rearBrake, 2);
+    this.vehicle.setBrake(rearBrake, 3);
+
+    // Dynamic handbrake powerslide (lower rear wheel friction slip!)
+    const drifting =
+      this.isOccupied &&
+      (handbrake || (brake && forwardSpeed > 8.5)) &&
+      Math.abs(steer) > 0.25 &&
+      forwardSpeed > 6.0 &&
+      this.vehicle.numWheelsOnGround >= 2;
+
+    this.isDrifting = drifting;
+    const rearGrip = drifting ? 1.15 : 3.6;
+    this.vehicle.wheelInfos[2].frictionSlip = rearGrip;
+    this.vehicle.wheelInfos[3].frictionSlip = rearGrip;
+
+    // Gentle uprighting torque if Camry ever tilts too sharply off a ramp jump!
+    const up = new CANNON.Vec3(0, 1, 0);
+    const localUp = new CANNON.Vec3(0, 1, 0);
+    this.chassisBody.quaternion.vmult(localUp, localUp);
+    if (localUp.y < 0.72) {
+      const corr = localUp.cross(up);
+      this.chassisBody.torque.x += corr.x * 1800;
+      this.chassisBody.torque.z += corr.z * 1800;
+    }
+    // Auto-upright if somehow flipped upside down
+    if (localUp.y < 0.15 && this.chassisBody.velocity.length() < 1.2) {
+      this.chassisBody.position.y += 1.2;
+      this.chassisBody.quaternion.setFromEuler(0, this.yaw, 0);
+      this.chassisBody.angularVelocity.setZero();
+    }
+
+    // Engine & drift audio
+    if (this.isOccupied) {
+      sound.setEngineRunning(true, forwardSpeed / this.maxSpeed, throttle);
+      if (drifting) {
+        sound.playDriftScreech();
+        this.smokeTimer += dt;
+        if (this.smokeTimer > 0.04) {
+          this.smokeTimer = 0;
+          this._spawnDriftSmoke();
+        }
+      }
+      this.taillightMat.color.setHex(brake || handbrake ? 0xff1e1e : 0x991b1b);
+    } else {
+      this.taillightMat.color.setHex(0x7f1d1d);
+    }
+
+    // Track airtime for ramp jumps!
+    if (this.isOccupied && this.vehicle.numWheelsOnGround === 0 && this.chassisBody.position.y > 1.3) {
+      this.airTime += dt;
+    } else {
+      this.airTime = 0;
+    }
+  }
+
+  // Sync visual chassis, 4 suspended wheels, shadow, lights & drift smoke AFTER physics.step(dt)
+  syncAfterPhysics(dt) {
+    this._syncVisualsFromPhysics();
 
     // Alarm headlight flash
     if (this.alarmFlashTimer > 0) {
@@ -252,121 +437,9 @@ export class Camry {
       this.beamGroup.visible = on;
       this.headlightMat.color.setHex(on ? 0xffffff : 0xfef9c3);
     } else {
-      this.beamGroup.visible = this.isOccupied && Math.abs(this.speed) > 1;
+      this.beamGroup.visible = this.isOccupied && Math.abs(this.speed) > 1.0;
       this.headlightMat.color.setHex(0xfef9c3);
     }
-
-    const throttle = this.isOccupied ? driveInput.throttle : 0;
-    const brake = this.isOccupied ? driveInput.brake : false;
-    const steer = this.isOccupied ? driveInput.steer : 0; // -1 left, +1 right
-    const handbrake = this.isOccupied ? driveInput.handbrake : false;
-
-    if (this.isOccupied) {
-      if (throttle > 0.05) {
-        this.speed += throttle * this.accel * dt;
-      } else if (brake) {
-        if (this.speed > 1.2) {
-          this.speed -= this.brakeForce * dt;
-        } else {
-          this.speed -= this.accel * 0.65 * dt;
-        }
-      } else {
-        // Natural rolling resistance
-        this.speed *= Math.pow(0.24, dt);
-        if (Math.abs(this.speed) < 0.08) this.speed = 0;
-      }
-
-      if (handbrake && Math.abs(this.speed) > 4) {
-        this.speed *= Math.pow(0.45, dt);
-      }
-
-      this.speed = Math.max(this.maxReverse, Math.min(this.maxSpeed, this.speed));
-
-      // Arcade steering & handbrake drift
-      const drifting = (handbrake || (brake && this.speed > 9)) && Math.abs(steer) > 0.25 && this.speed > 6;
-      const speedFactor = Math.min(1, Math.abs(this.speed) / 6.5);
-      const dirSign = this.speed >= -0.1 ? 1 : -1;
-      const turnRate = drifting ? 3.45 : 2.35;
-
-      this.yaw -= steer * turnRate * speedFactor * dirSign * dt;
-
-      const targetDrift = drifting ? -steer * 0.34 : 0;
-      this.driftAngle += (targetDrift - this.driftAngle) * Math.min(1, dt * 8);
-
-      // Visual chassis roll & pitch
-      this.chassis.rotation.z = THREE.MathUtils.lerp(
-        this.chassis.rotation.z,
-        steer * speedFactor * (drifting ? 0.1 : 0.055),
-        Math.min(1, dt * 10)
-      );
-      this.chassis.rotation.x = THREE.MathUtils.lerp(
-        this.chassis.rotation.x,
-        brake ? 0.04 : throttle > 0 ? -0.025 : 0,
-        Math.min(1, dt * 10)
-      );
-
-      this.taillightMat.color.setHex(brake || handbrake ? 0xff1e1e : 0x991b1b);
-
-      if (drifting) {
-        sound.playDriftScreech();
-        this.smokeTimer += dt;
-        if (this.smokeTimer > 0.045) {
-          this.smokeTimer = 0;
-          this._spawnDriftSmoke();
-        }
-      }
-
-      sound.setEngineRunning(true, this.speed / this.maxSpeed, throttle);
-    } else {
-      // Coast to a stop if unoccupied
-      this.speed *= Math.pow(0.05, dt);
-      if (Math.abs(this.speed) < 0.05) this.speed = 0;
-      this.driftAngle *= 0.85;
-      this.chassis.rotation.z *= 0.85;
-      this.chassis.rotation.x *= 0.85;
-      this.taillightMat.color.setHex(0x7f1d1d);
-    }
-
-    // Move along forward vector (with slight drift slip)
-    const moveYaw = this.yaw + this.driftAngle * 0.55;
-    const vx = Math.sin(moveYaw) * this.speed;
-    const vz = Math.cos(moveYaw) * this.speed;
-
-    const nextX = this.position.x + vx * dt;
-    const nextZ = this.position.z + vz * dt;
-    const carRadius = 1.45;
-    let collided = false;
-
-    if (!this._pointBlocked(nextX, this.position.z, carRadius, worldColliders, bounds)) {
-      this.position.x = nextX;
-    } else {
-      collided = true;
-    }
-    if (!this._pointBlocked(this.position.x, nextZ, carRadius, worldColliders, bounds)) {
-      this.position.z = nextZ;
-    } else {
-      collided = true;
-    }
-
-    if (collided && Math.abs(this.speed) > 2.5) {
-      this.speed *= -0.28;
-      if (this.bumpCooldown <= 0) {
-        sound.playBump();
-        this.bumpCooldown = 0.35;
-      }
-    }
-
-    this.group.rotation.y = this.yaw + this.driftAngle;
-
-    // Spin & steer wheels
-    this.steerAngle += (-steer * 0.45 - this.steerAngle) * Math.min(1, dt * 12);
-    this.wheelPivots.forEach(({ pivot, isFront }) => {
-      if (isFront) pivot.rotation.y = this.steerAngle;
-    });
-    const spinDelta = (this.speed * dt) / 0.36;
-    this.wheelMeshes.forEach((w) => {
-      w.rotation.x += spinDelta;
-    });
 
     // Update drift smoke puffs
     for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
@@ -379,22 +452,45 @@ export class Camry {
         p.mesh.material.dispose();
         this.smokePuffs.splice(i, 1);
       } else {
-        p.mesh.position.y += dt * 1.1;
-        const s = 0.6 + t * 1.8;
+        p.mesh.position.y += dt * 1.15;
+        const s = 0.65 + t * 1.85;
         p.mesh.scale.setScalar(s);
         p.mesh.material.opacity = (1 - t) * 0.5;
       }
     }
   }
 
+  _syncVisualsFromPhysics() {
+    this.group.position.copy(this.chassisBody.position);
+    this.group.quaternion.copy(this.chassisBody.quaternion);
+    this.position.copy(this.group.position);
+
+    // Derive heading yaw from forward vector
+    const fwd = this.getForwardVector();
+    this.yaw = Math.atan2(fwd.x, fwd.z);
+
+    // Sync each wheel mesh directly to RaycastVehicle suspension world transform!
+    for (let i = 0; i < this.vehicle.wheelInfos.length; i++) {
+      this.vehicle.updateWheelTransform(i);
+      const t = this.vehicle.wheelInfos[i].worldTransform;
+      this.wheelMeshes[i].position.copy(t.position);
+      this.wheelMeshes[i].quaternion.copy(t.quaternion);
+    }
+
+    // Keep shadow grounded smoothly beneath the Camry (fades slightly when airborne off ramp!)
+    this.shadow.position.set(this.position.x, 0.04, this.position.z);
+    this.shadow.rotation.z = -this.yaw;
+    const heightScale = Math.max(0.5, 1 - Math.max(0, this.position.y - 0.7) * 0.14);
+    this.shadow.scale.setScalar(heightScale);
+  }
+
   _spawnDriftSmoke() {
-    const rearOffset = new THREE.Vector3(0, 0.25, -1.65).applyAxisAngle(
-      new THREE.Vector3(0, 1, 0),
-      this.yaw
+    const rearOffset = new THREE.Vector3((Math.random() - 0.5) * 1.6, -0.2, -1.6).applyQuaternion(
+      this.group.quaternion
     );
     const mesh = new THREE.Mesh(
       new THREE.DodecahedronGeometry(0.32, 0),
-      new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.5 })
+      new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.52 })
     );
     mesh.position.copy(this.position).add(rearOffset);
     this.scene.add(mesh);
@@ -415,10 +511,14 @@ export class Camry {
   }
 
   reset() {
-    this.position.copy(this.spawnPos);
-    this.yaw = Math.PI;
+    this.chassisBody.position.set(this.spawnPos.x, this.spawnPos.y, this.spawnPos.z);
+    this.chassisBody.quaternion.setFromEuler(0, Math.PI, 0);
+    this.chassisBody.velocity.setZero();
+    this.chassisBody.angularVelocity.setZero();
+    this.chassisBody.wakeUp();
     this.speed = 0;
-    this.driftAngle = 0;
+    this.airTime = 0;
     this.setOccupied(false);
+    this._syncVisualsFromPhysics();
   }
 }

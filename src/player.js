@@ -87,6 +87,10 @@ export class Player {
     this.walkPhase = 0;
     this.calfPumpTimer = 0;
     this.externalForce = new THREE.Vector3();
+    this.vy = 0;
+    this.isGrounded = true;
+    this.lastVx = 0;
+    this.lastVz = 0;
 
     // Active 3D Loud Talker rings & floating shouts
     this.shockwaves = [];
@@ -409,7 +413,16 @@ export class Player {
     this.group.visible = !driving;
   }
 
-  update(dt, moveInput, worldColliders, bounds) {
+  jump() {
+    if (this.state === 'foot' && this.isGrounded) {
+      this.vy = 9.2;
+      this.isGrounded = false;
+      return true;
+    }
+    return false;
+  }
+
+  update(dt, moveInput, worldColliders, bounds, cameraYaw = 0, physics = null) {
     // Update Loud Talker 3D shockwave rings & comic shouts regardless of foot/car state
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const sw = this.shockwaves[i];
@@ -451,9 +464,14 @@ export class Player {
 
     if (this.state !== 'foot') return;
 
-    // Movement vector (world-relative: X right, Z down/south)
-    let vx = moveInput.x * this.maxWalkSpeed;
-    let vz = moveInput.y * this.maxWalkSpeed;
+    // Camera-relative movement vector (stick up = forward along camera look direction)
+    const cosY = Math.cos(cameraYaw);
+    const sinY = Math.sin(cameraYaw);
+    const worldInX = moveInput.x * cosY + moveInput.y * sinY;
+    const worldInZ = -moveInput.x * sinY + moveInput.y * cosY;
+
+    let vx = worldInX * this.maxWalkSpeed;
+    let vz = worldInZ * this.maxWalkSpeed;
 
     // Slow slightly when carrying massive Costco haul
     if (this.carryType) {
@@ -465,6 +483,9 @@ export class Player {
     vx += this.externalForce.x;
     vz += this.externalForce.z;
     this.externalForce.multiplyScalar(0.85);
+
+    this.lastVx = vx;
+    this.lastVz = vz;
 
     const speed = Math.hypot(vx, vz);
     this.speed = speed;
@@ -480,9 +501,30 @@ export class Player {
       this.position.z = nextZ;
     }
 
-    // Smooth facing rotation toward input direction (or velocity)
-    if (Math.hypot(moveInput.x, moveInput.y) > 0.12) {
-      const targetYaw = Math.atan2(moveInput.x, moveInput.y);
+    // Vertical jump physics
+    if (!this.isGrounded || this.vy > 0) {
+      this.vy -= 26 * dt;
+      this.position.y += this.vy * dt;
+      if (this.position.y <= 0) {
+        this.position.y = 0;
+        this.vy = 0;
+        this.isGrounded = true;
+      }
+    }
+
+    // Keep shadow flat on ground while jumping
+    this.shadow.position.y = 0.03 - this.position.y;
+    const shadowScale = Math.max(0.55, 1 - this.position.y * 0.18);
+    this.shadow.scale.setScalar(shadowScale);
+
+    // Let James push dynamic physics props (carts, cones, coolers)!
+    if (physics && speed > 0.8) {
+      physics.pushPropsFromPlayer(this.position, vx, vz);
+    }
+
+    // Smooth facing rotation toward camera-relative input direction
+    if (Math.hypot(worldInX, worldInZ) > 0.12) {
+      const targetYaw = Math.atan2(worldInX, worldInZ);
       let diff = targetYaw - this.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;

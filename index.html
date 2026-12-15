@@ -61,8 +61,9 @@
       <div id="toast-container" class="toast-container"></div>
     </div>
 
-    <!-- Top-Right: Collapsible Mission Checklist + Audio Toggle -->
+    <!-- Top-Right: Camera Toggle + Audio Toggle + Collapsible Mission Checklist -->
     <div class="hud-top-right">
+      <button id="btn-cam" class="icon-btn" aria-label="Switch Camera" title="Switch Chase / Classic Camera (C)">📷</button>
       <button id="btn-mute" class="icon-btn" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
       <div class="checklist-card" id="checklist-card">
         <button id="checklist-toggle" class="checklist-header" type="button">
@@ -73,9 +74,16 @@
       </div>
     </div>
 
+    <!-- Live Speedometer & Drift/Airtime Pill (visible while driving Camry) -->
+    <div id="speedo-pill" class="speedo-pill" style="display:none;">
+      <span id="speedo-mph" class="speedo-mph">0</span>
+      <span class="speedo-unit">MPH</span>
+      <span id="speedo-tag" class="speedo-tag"></span>
+    </div>
+
     <!-- Subtle Desktop Keybind Hint (hidden on touch devices) -->
     <div class="desktop-hint">
-      WASD Move/Drive • E/Space Action • F Drive/Exit Camry • Y Yell (Loud Talker)
+      WASD Move/Drive • E Action • Space Jump/Drift • F Camry • Y Yell • C Cam • Drag Orbit
     </div>
 
     <!-- Mobile Touch Controls -->
