@@ -85,6 +85,7 @@ export class Player {
     this.carryType = null; // null | 'meat' | 'seltzer'
     this.calfReps = 0;
     this.walkPhase = 0;
+    this.lastStepHalf = 0;
     this.calfPumpTimer = 0;
     this.externalForce = new THREE.Vector3();
     this.vy = 0;
@@ -317,7 +318,7 @@ export class Player {
     return false;
   }
 
-  update(dt, moveInput, worldColliders, bounds, cameraYaw = 0, physics = null, npcs = null, camry = null) {
+  update(dt, moveInput, worldColliders, bounds, cameraYaw = 0, physics = null, npcs = null, vehicles = null) {
     // Update Loud Talker 3D shockwave rings & comic shouts
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const sw = this.shockwaves[i];
@@ -417,24 +418,27 @@ export class Player {
             npc.flinchTimer = 0.62;
             npc.bumpCooldown = 0.85;
             sound.playBump();
+            sound.playNpcFlinch();
           }
         }
       }
     }
 
-    // Solid Oriented Bounding Box (OBB) collision between James on foot & the Black Toyota Camry!
-    if (camry && !camry.isOccupied && this.position.y < 1.35) {
-      const cx = camry.position.x;
-      const cz = camry.position.z;
+    // Solid Oriented Bounding Box (OBB) collision between James on foot & ALL parked vehicles (Camry + Golf Carts)!
+    const vehicleList = Array.isArray(vehicles) ? vehicles : vehicles ? [vehicles] : [];
+    for (let vi = 0; vi < vehicleList.length; vi++) {
+      const veh = vehicleList[vi];
+      if (!veh || veh.isOccupied || this.position.y >= 1.35) continue;
+      const cx = veh.position.x;
+      const cz = veh.position.z;
       const dx = this.position.x - cx;
       const dz = this.position.z - cz;
-      const cosC = Math.cos(-camry.yaw);
-      const sinC = Math.sin(-camry.yaw);
-      // Transform player offset into Camry local frame (+Z forward, +X right)
+      const cosC = Math.cos(-veh.yaw);
+      const sinC = Math.sin(-veh.yaw);
       const localX = dx * cosC - dz * sinC;
       const localZ = dx * sinC + dz * cosC;
-      const halfW = 1.08 + this.radius;
-      const halfL = 2.32 + this.radius;
+      const halfW = (veh.halfW || 1.08) + this.radius;
+      const halfL = (veh.halfL || 2.32) + this.radius;
       if (Math.abs(localX) < halfW && Math.abs(localZ) < halfL) {
         const penX = halfW - Math.abs(localX);
         const penZ = halfL - Math.abs(localZ);
@@ -445,9 +449,8 @@ export class Player {
         } else {
           pushLocalZ = localZ >= 0 ? penZ : -penZ;
         }
-        // Rotate pushback vector back into world space
-        const cosW = Math.cos(camry.yaw);
-        const sinW = Math.sin(camry.yaw);
+        const cosW = Math.cos(veh.yaw);
+        const sinW = Math.sin(veh.yaw);
         const worldPushX = pushLocalX * cosW - pushLocalZ * sinW;
         const worldPushZ = pushLocalX * sinW + pushLocalZ * cosW;
         const candX = this.position.x + worldPushX;
@@ -488,9 +491,15 @@ export class Player {
     }
     this.group.rotation.y = this.yaw;
 
-    // Smooth anatomical limb & body locomotion
+    // Smooth anatomical limb & body locomotion + crisp synced footsteps!
     if (speed > 0.45) {
       this.walkPhase += dt * Math.min(15, 7 + speed * 0.7);
+      const stepHalf = Math.floor(this.walkPhase / Math.PI);
+      if (stepHalf !== this.lastStepHalf && this.isGrounded) {
+        this.lastStepHalf = stepHalf;
+        const onGrass = Math.abs(this.position.x) > 58 || (Math.abs(this.position.x) < 46 && Math.abs(this.position.z) < 30);
+        sound.playFootstep(onGrass);
+      }
       const swing = Math.sin(this.walkPhase) * 0.68;
       this.leftLegPivot.rotation.x = swing;
       this.rightLegPivot.rotation.x = -swing;

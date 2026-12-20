@@ -32,6 +32,12 @@ export class Camry {
     this.physics = physics;
     this.onBump = onBump;
 
+    this.vehicleType = 'camry';
+    this.displayName = 'Black Toyota Camry';
+    this.driveButtonLabel = 'DRIVE 🚗';
+    this.halfW = 1.08;
+    this.halfL = 2.32;
+
     this.group = new THREE.Group();
     this.position = new THREE.Vector3(-12.5, 0.72, 49.5);
     this.spawnPos = new THREE.Vector3(-12.5, 0.72, 49.5);

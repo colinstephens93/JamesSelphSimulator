@@ -1023,19 +1023,7 @@ export class SpringfieldWorld {
       this._addBox(0.25, 2.5, 3.2, glassMat, 81.45, 2.5, wz);
     });
 
-    // High-Poly Blender Golf Carts parked outside the clubhouse!
-    const spawnCart = (x, z, yaw) => {
-      const cart = assets.cloneModel('golfCart', false);
-      if (cart) {
-        cart.scale.setScalar(1.22);
-        cart.position.set(x, 0, z);
-        cart.rotation.y = yaw;
-        this.scene.add(cart);
-        this.addCollider(x - 1.3, x + 1.3, z - 1.8, z + 1.8, 2.2);
-      }
-    };
-    spawnCart(73.5, 11.5, -Math.PI * 0.42);
-    spawnCart(73.5, 15.8, -Math.PI * 0.52);
+    // (Driveable RaycastVehicle Golf Carts are spawned at (73.5, 11.5) & (73.5, 15.8) by main.js!)
 
     // High-Poly Pro Tour Golf Stand Bags next to Tyler Durkee & clubhouse (real knockable physics props!)
     const spawnBag = (x, z, yaw) => {
@@ -1228,6 +1216,7 @@ export class SpringfieldWorld {
         if (npc.bumpCooldown <= 0) {
           npc.flinchTimer = 0.95;
           npc.bumpCooldown = 0.7;
+          sound.playNpcFlinch();
         }
       });
       npc.physicsBody = npcBody;

@@ -282,15 +282,15 @@ export class InputController {
     });
   }
 
-  updateButtonUI({ isDriving, nearCar, promptLabel }) {
+  updateButtonUI({ isDriving, nearCar, driveLabel = 'DRIVE 🚗', promptLabel }) {
     this.isDriving = isDriving;
 
     if (isDriving) {
-      // Clean 2-button driving layout: HONK / YELL (primary) + EXIT CAR (secondary)
+      // Clean 2-button driving layout: HONK / YELL (primary) + EXIT (secondary)
       this.btnPrimary.textContent = 'HONK / YELL 📢';
       this.btnPrimary.className = 'action-btn primary-btn mode-honk';
 
-      this.btnSecondary.textContent = 'EXIT CAR';
+      this.btnSecondary.textContent = 'EXIT';
       this.btnSecondary.className = 'action-btn secondary-btn mode-exit';
 
       this.btnDrive.className = 'action-btn drive-btn';
@@ -307,7 +307,7 @@ export class InputController {
       this.btnSecondary.className = 'action-btn secondary-btn mode-yell';
 
       if (nearCar) {
-        this.btnDrive.textContent = 'DRIVE 🚗';
+        this.btnDrive.textContent = driveLabel;
         this.btnDrive.className = 'action-btn drive-btn visible mode-drive';
       } else {
         this.btnDrive.className = 'action-btn drive-btn';

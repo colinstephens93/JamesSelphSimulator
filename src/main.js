@@ -3,6 +3,7 @@ import { PhysicsWorld } from './physics.js';
 import { SpringfieldWorld } from './world.js';
 import { Player } from './player.js';
 import { Camry } from './car.js';
+import { GolfCart } from './golfcart.js';
 import { MissionManager } from './missions.js';
 import { InputController } from './controls.js';
 import { sound } from './audio.js';
@@ -242,6 +243,30 @@ async function bootstrapSimulator() {
   const camry = new Camry(scene, physics, (impact) => {
     addShake(Math.min(0.42, 0.14 + impact * 0.032));
   });
+
+  // 3 Fully Driveable High-Poly Electric Golf Carts (2 at Springfield Golf Club + 1 loaner near Home Base!)
+  const onCartBump = (impact) => addShake(Math.min(0.32, 0.1 + impact * 0.025));
+  const golfCarts = [
+    new GolfCart(scene, physics, 73.5, 11.5, -Math.PI * 0.42, onCartBump),
+    new GolfCart(scene, physics, 73.5, 15.8, -Math.PI * 0.52, onCartBump),
+    new GolfCart(scene, physics, -3.8, 45.2, Math.PI, onCartBump),
+  ];
+  const vehicles = [camry, ...golfCarts];
+  let activeVehicle = null;
+
+  function findNearestVehicle(maxDist = 4.8) {
+    let best = null;
+    let bestD = maxDist;
+    for (const v of vehicles) {
+      const d = player.position.distanceTo(v.position);
+      if (d < bestD) {
+        bestD = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
   const portrait = new PortraitManager();
 
   // 3D golden ground compass arrow
@@ -289,14 +314,23 @@ async function bootstrapSimulator() {
   let trackedMissionId = null;
 
   function triggerLoudTalker(customLine = null, withHorn = false) {
-    if (withHorn) sound.playCarHorn();
+    if (withHorn) {
+      if (activeVehicle && activeVehicle.vehicleType === 'cart') {
+        sound.playCartHorn();
+      } else {
+        sound.playCarHorn();
+      }
+    }
     sound.playLoudTalker();
     const origin =
-      player.state === 'driving'
-        ? new THREE.Vector3(camry.position.x, camry.position.y + 1.8, camry.position.z)
+      player.state === 'driving' && activeVehicle
+        ? new THREE.Vector3(activeVehicle.position.x, activeVehicle.position.y + 1.8, activeVehicle.position.z)
         : null;
     const burstPos = player.triggerLoudTalker(customLine, origin);
     world.onLoudTalker(burstPos, camry);
+    for (const gc of golfCarts) {
+      if (!gc.isOccupied && gc.position.distanceTo(burstPos) < 24) gc.flashAlarm();
+    }
     physics.applyRadialShockwave(burstPos, 18, 36);
     addShake(0.36);
   }
@@ -330,10 +364,12 @@ async function bootstrapSimulator() {
     onShake: (amt) => addShake(amt),
     onModalOpen: () => {
       sound.setEngineRunning(false);
+      sound.setCartRunning(false);
     },
     onModalClose: () => {},
     onStartGolf: () => {
       sound.setEngineRunning(false);
+      sound.setCartRunning(false);
       hudRoot.classList.add('hud-hidden');
       golfSim.start();
     },
@@ -483,19 +519,23 @@ async function bootstrapSimulator() {
       if (onTitleScreen || golfSim.active || missions.modalOpen) return;
       sound.unlock();
 
-      if (player.state === 'driving') {
-        const exitPos = camry.getExitPosition(world.colliders, world.bounds);
+      if (player.state === 'driving' && activeVehicle) {
+        const veh = activeVehicle;
+        const exitPos = veh.getExitPosition(world.colliders, world.bounds);
         player.position.copy(exitPos);
-        player.yaw = camry.yaw;
-        orbitYaw = camry.yaw + Math.PI;
+        player.yaw = veh.yaw;
+        orbitYaw = veh.yaw + Math.PI;
         player.setDriving(false);
-        camry.setOccupied(false);
+        veh.setOccupied(false);
+        activeVehicle = null;
         sound.playCarEnterExit(false);
-        showToast('Hopped out of the Black Camry', '#cbd5e1');
-      } else if (player.position.distanceTo(camry.position) < 4.8) {
+        showToast(`Hopped out of the ${veh.displayName}`, '#cbd5e1');
+      } else {
+        const nearestVeh = findNearestVehicle(4.8);
+        if (!nearestVeh) return;
         if (missions.roverActive) {
           sound.playReject();
-          showToast('Can\'t cram 4 Rover dogs into the Camry! Finish the Lake loop on foot!', '#fbbf24');
+          showToast('Can\'t cram 4 Rover dogs in right now! Finish the Lake loop on foot!', '#fbbf24');
           return;
         }
         if (player.carryType) {
@@ -503,11 +543,17 @@ async function bootstrapSimulator() {
           showToast('Return your Costco haul 15 feet away first!', '#fbbf24');
           return;
         }
+        activeVehicle = nearestVeh;
         player.setDriving(true);
-        camry.setOccupied(true);
-        smoothCarCamYaw = camry.yaw;
+        nearestVeh.setOccupied(true);
+        smoothCarCamYaw = nearestVeh.yaw;
         sound.playCarEnterExit(true);
-        showToast('Black Toyota Camry — Push joystick in any direction to drive!', '#38bdf8');
+        showToast(
+          nearestVeh.vehicleType === 'cart'
+            ? '⛳ Springfield Golf Cart — Electric turf cruise! Press E to honk!'
+            : 'Black Toyota Camry — Push joystick in any direction to drive!',
+          nearestVeh.vehicleType === 'cart' ? '#4ade80' : '#38bdf8'
+        );
       }
     },
     onYell: () => {
@@ -605,6 +651,15 @@ async function bootstrapSimulator() {
     ctx.lineWidth = 1.2;
     ctx.fillRect(toX(camry.position.x) - 2.8, toY(camry.position.z) - 2.8, 5.6, 5.6);
     ctx.strokeRect(toX(camry.position.x) - 2.8, toY(camry.position.z) - 2.8, 5.6, 5.6);
+
+    // Driveable Golf Cart markers on mini-map
+    for (const gc of golfCarts) {
+      ctx.fillStyle = '#10b981';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.0;
+      ctx.fillRect(toX(gc.position.x) - 2.2, toY(gc.position.z) - 2.2, 4.4, 4.4);
+      ctx.strokeRect(toX(gc.position.x) - 2.2, toY(gc.position.z) - 2.2, 4.4, 4.4);
+    }
 
     const px = toX(activePos.x);
     const py = toY(activePos.z);
@@ -706,7 +761,8 @@ async function bootstrapSimulator() {
   function resetGame() {
     physics.resetProps();
     player.reset();
-    camry.reset();
+    activeVehicle = null;
+    for (const v of vehicles) v.reset();
     missions.reset();
     portrait.setState('idle', 0);
     orbitYaw = 0;
@@ -776,32 +832,38 @@ async function bootstrapSimulator() {
       const moveInput = controls.getMoveInput();
       if (player.state === 'foot') {
         const moveRefYaw = camMode === 'chase' ? orbitYaw : 0;
-        player.update(dt, moveInput, world.colliders, world.bounds, moveRefYaw, physics, world.npcs, camry);
-        camry.applyControls(dt, { x: 0, y: 0 }, 0);
+        player.update(dt, moveInput, world.colliders, world.bounds, moveRefYaw, physics, world.npcs, vehicles);
+        for (const v of vehicles) v.applyControls(dt, { x: 0, y: 0 }, 0);
         physics.step(dt);
-        camry.syncAfterPhysics(dt);
-      } else {
+        for (const v of vehicles) v.syncAfterPhysics(dt);
+      } else if (activeVehicle) {
         const driveRefYaw = camMode === 'chase' ? smoothCarCamYaw + Math.PI : 0;
-        camry.applyControls(dt, moveInput, driveRefYaw);
+        for (const v of vehicles) {
+          if (v === activeVehicle) {
+            v.applyControls(dt, moveInput, driveRefYaw);
+          } else {
+            v.applyControls(dt, { x: 0, y: 0 }, 0);
+          }
+        }
         physics.step(dt);
-        camry.syncAfterPhysics(dt);
-        player.position.copy(camry.position);
+        for (const v of vehicles) v.syncAfterPhysics(dt);
+        player.position.copy(activeVehicle.position);
         player.update(dt, { x: 0, y: 0 }, world.colliders, world.bounds);
       }
     } else {
       physics.step(dt);
-      camry.syncAfterPhysics(dt);
+      for (const v of vehicles) v.syncAfterPhysics(dt);
       player.update(dt, { x: 0, y: 0 }, world.colliders, world.bounds);
     }
 
-    const activePos = player.state === 'driving' ? camry.position : player.position;
-    const activeYaw = player.state === 'driving' ? camry.yaw : player.yaw;
+    const activePos = player.state === 'driving' && activeVehicle ? activeVehicle.position : player.position;
+    const activeYaw = player.state === 'driving' && activeVehicle ? activeVehicle.yaw : player.yaw;
 
     world.update(dt, elapsed, activePos);
-    missions.update(dt, elapsed, camry);
+    missions.update(dt, elapsed, vehicles);
     portrait.update(dt);
 
-    // Keep sun shadow frustum centered on active player/Camry for razor-sharp shadows everywhere!
+    // Keep sun shadow frustum centered on active player/vehicle for razor-sharp shadows everywhere!
     sunLight.position.set(activePos.x + 42, 74, activePos.z + 34);
     sunLight.target.position.set(activePos.x, 0, activePos.z);
     sunLight.target.updateMatrixWorld();
@@ -813,16 +875,19 @@ async function bootstrapSimulator() {
       roverBarWrap.style.display = 'none';
     }
 
-    if (player.state === 'driving' && !missions.modalOpen) {
+    if (player.state === 'driving' && activeVehicle && !missions.modalOpen) {
       speedoPill.style.display = 'flex';
-      const mph = Math.round(Math.abs(camry.speed) * 2.237);
+      const mph = Math.round(Math.abs(activeVehicle.speed) * 2.237);
       speedoMph.textContent = mph;
-      if (camry.airTime > 0.12) {
+      if (activeVehicle.airTime > 0.12) {
         speedoTag.textContent = '🚀 AIRTIME!';
         speedoTag.style.color = '#facc15';
-      } else if (camry.isDrifting) {
+      } else if (activeVehicle.isDrifting) {
         speedoTag.textContent = '💨 DRIFT!';
         speedoTag.style.color = '#38bdf8';
+      } else if (activeVehicle.vehicleType === 'cart') {
+        speedoTag.textContent = '⛳ CART';
+        speedoTag.style.color = '#4ade80';
       } else {
         speedoTag.textContent = '';
       }
@@ -830,10 +895,11 @@ async function bootstrapSimulator() {
       speedoPill.style.display = 'none';
     }
 
-    const nearCar = player.state === 'foot' && player.position.distanceTo(camry.position) < 4.8;
+    const nearestVeh = player.state === 'foot' ? findNearestVehicle(4.8) : null;
     controls.updateButtonUI({
       isDriving: player.state === 'driving',
-      nearCar,
+      nearCar: Boolean(nearestVeh),
+      driveLabel: nearestVeh ? nearestVeh.driveButtonLabel : 'DRIVE 🚗',
       promptLabel: missions.activePrompt ? missions.activePrompt.label : null,
     });
 
@@ -879,30 +945,33 @@ async function bootstrapSimulator() {
       waypointBeacon.visible = false;
     }
 
-    const isDriving = player.state === 'driving';
+    const isDriving = player.state === 'driving' && Boolean(activeVehicle);
     if (camMode === 'chase') {
       if (isDriving) {
-        if (Math.abs(camry.speed) > 1.8) {
-          let diff = camry.yaw - smoothCarCamYaw;
+        const vehSpeed = activeVehicle.speed;
+        const vehYaw = activeVehicle.yaw;
+        if (Math.abs(vehSpeed) > 1.6) {
+          let diff = vehYaw - smoothCarCamYaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          smoothCarCamYaw += diff * Math.min(1, dt * 2.4);
+          smoothCarCamYaw += diff * Math.min(1, dt * 2.6);
         }
 
-        const distBack = 11.0 + Math.min(2.6, Math.abs(camry.speed) * 0.08);
-        const heightUp = 5.8 + Math.min(1.4, Math.abs(camry.speed) * 0.04);
+        const isCart = activeVehicle.vehicleType === 'cart';
+        const distBack = (isCart ? 8.8 : 11.0) + Math.min(2.6, Math.abs(vehSpeed) * 0.08);
+        const heightUp = (isCart ? 4.8 : 5.8) + Math.min(1.4, Math.abs(vehSpeed) * 0.04);
         camDesired.set(
           activePos.x - Math.sin(smoothCarCamYaw) * distBack,
           Math.max(2.5, activePos.y + heightUp),
           activePos.z - Math.cos(smoothCarCamYaw) * distBack
         );
         camTarget.set(
-          activePos.x + Math.sin(smoothCarCamYaw) * 3.8,
+          activePos.x + Math.sin(smoothCarCamYaw) * 3.5,
           activePos.y + 1.35,
-          activePos.z + Math.cos(smoothCarCamYaw) * 3.8
+          activePos.z + Math.cos(smoothCarCamYaw) * 3.5
         );
 
-        const targetFov = 52 + Math.min(10, Math.abs(camry.speed) * 0.34);
+        const targetFov = 52 + Math.min(10, Math.abs(vehSpeed) * 0.34);
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
         camera.updateProjectionMatrix();
       } else {
@@ -958,7 +1027,7 @@ async function bootstrapSimulator() {
   }
 
   // Expose debug helper on window for quick inspection/testing if needed
-  window.__SIM__ = { world, player, camry, missions, golfSim, startGameFromTitle };
+  window.__SIM__ = { world, player, camry, golfCarts, vehicles, missions, golfSim, startGameFromTitle };
 
   animate();
 }

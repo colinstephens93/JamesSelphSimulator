@@ -12,9 +12,19 @@ class SoundEngine {
     this.engineGain = null;
     this.engineActive = false;
 
-    // Tire screech noise buffer
+    // Continuous Electric Golf Cart motor hum synth
+    this.cartOsc = null;
+    this.cartGain = null;
+    this.cartActive = false;
+
+    // Subtle outdoor daylight breeze/bird ambience
+    this.ambienceStarted = false;
+    this.ambienceTimer = null;
+
+    // Tire screech & footstep timing
     this.noiseBuffer = null;
     this.lastScreechTime = 0;
+    this.lastStepTime = 0;
   }
 
   unlock() {
@@ -26,10 +36,179 @@ class SoundEngine {
       this.masterGain.gain.value = this.muted ? 0 : 0.7;
       this.masterGain.connect(this.ctx.destination);
       this._createNoiseBuffer();
+      this._startOutdoorAmbience();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+  }
+
+  _startOutdoorAmbience() {
+    if (this.ambienceStarted || !this.ctx || !this.noiseBuffer) return;
+    this.ambienceStarted = true;
+    // Gentle filtered outdoor Virginia breeze loop
+    const breeze = this.ctx.createBufferSource();
+    breeze.buffer = this.noiseBuffer;
+    breeze.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 340;
+    filter.Q.value = 0.85;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.016;
+    breeze.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    try { breeze.start(); } catch {}
+
+    // Occasional distant Virginia songbird chirp
+    const scheduleBird = () => {
+      this.ambienceTimer = setTimeout(() => {
+        if (this.ctx && this.ctx.state === 'running' && !this.muted) {
+          this._playDistantBird();
+        }
+        scheduleBird();
+      }, 4800 + Math.random() * 6500);
+    };
+    scheduleBird();
+  }
+
+  _playDistantBird() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const base = 2600 + Math.random() * 1100;
+    [0, 0.12].forEach((off, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base, now + off);
+      osc.frequency.exponentialRampToValueAtTime(base * (idx === 0 ? 1.28 : 0.86), now + off + 0.08);
+      g.gain.setValueAtTime(0.001, now + off);
+      g.gain.linearRampToValueAtTime(0.022, now + off + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + off + 0.095);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + off);
+      osc.stop(now + off + 0.11);
+    });
+  }
+
+  // Crisp subtle footstep sound synced to walking stride
+  playFootstep(onGrass = false) {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastStepTime < 0.22) return;
+    this.lastStepTime = now;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = onGrass ? 620 : 980;
+    f.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.055, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.065);
+  }
+
+  // Electric Golf Cart smooth high-tech motor whir
+  setCartRunning(running, speedRatio = 0, throttle = 0) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+
+    if (running && !this.cartActive) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 680;
+      filter.Q.value = 1.8;
+
+      this.cartGain = this.ctx.createGain();
+      this.cartGain.gain.value = 0.001;
+
+      this.cartOsc = this.ctx.createOscillator();
+      this.cartOsc.type = 'triangle';
+      this.cartOsc.frequency.value = 210;
+
+      this.cartOsc.connect(filter);
+      filter.connect(this.cartGain);
+      this.cartGain.connect(this.masterGain);
+
+      this.cartOsc.start(now);
+      this.cartActive = true;
+    }
+
+    if (this.cartActive) {
+      if (!running) {
+        this.cartGain.gain.setTargetAtTime(0.0001, now, 0.07);
+        const osc = this.cartOsc;
+        this.cartActive = false;
+        this.cartOsc = null;
+        this.cartGain = null;
+        setTimeout(() => {
+          try { osc.stop(); } catch {}
+        }, 220);
+      } else {
+        const spd = Math.min(1.3, Math.abs(speedRatio));
+        const freq = 190 + spd * 390 + Math.abs(throttle) * 45;
+        this.cartOsc.frequency.setTargetAtTime(freq, now, 0.05);
+        const vol = 0.012 + spd * 0.075 + Math.abs(throttle) * 0.025;
+        this.cartGain.gain.setTargetAtTime(vol, now, 0.05);
+      }
+    }
+  }
+
+  // Cheerful Country Club Golf Cart beep-beep horn!
+  playCartHorn() {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.14].forEach((off) => {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(740, now + off);
+      filter.type = 'lowpass';
+      filter.frequency.value = 1800;
+      gain.gain.setValueAtTime(0.001, now + off);
+      gain.gain.linearRampToValueAtTime(0.14, now + off + 0.015);
+      gain.gain.setValueAtTime(0.13, now + off + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + off + 0.11);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now + off);
+      osc.stop(now + off + 0.12);
+    });
+  }
+
+  // NPC startled vocal grunt when bumped
+  playNpcFlinch() {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.07);
+    osc.frequency.exponentialRampToValueAtTime(175, now + 0.17);
+    f.type = 'bandpass';
+    f.frequency.value = 920;
+    f.Q.value = 3.2;
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(f);
+    f.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.2);
   }
 
   setMuted(muted) {
@@ -109,46 +288,103 @@ class SoundEngine {
     }
   }
 
-  // Loud Talker bassy boom + comical voice shockwave
+  // Generic human-style Loud Talker YELL! (Multi-formant vocal shout + outdoor breath & slapback echo!)
   playLoudTalker() {
     this.unlock();
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
 
-    // Deep sub-bass punch
+    // Slight natural pitch variation each shout so it feels organic & lively
+    const pitchMult = 0.93 + Math.random() * 0.15;
+    const dur = 0.44;
+
+    // Vocal cords glottal source (sawtooth + harmonic pulse with natural shout pitch contour)
+    const voiceBus = this.ctx.createGain();
+    voiceBus.gain.setValueAtTime(0.001, now);
+    voiceBus.gain.linearRampToValueAtTime(0.85, now + 0.028); // Sharp shouting attack ("HAAH / HEY!")
+    voiceBus.gain.setValueAtTime(0.78, now + 0.18);
+    voiceBus.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    const osc1 = this.ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(175 * pitchMult, now);
+    osc1.frequency.linearRampToValueAtTime(248 * pitchMult, now + 0.075); // Rising yell peak
+    osc1.frequency.exponentialRampToValueAtTime(148 * pitchMult, now + dur);
+
+    // Slight vibrato/roughness modulation for authentic shouting grit
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 28;
+    lfoGain.gain.value = 9;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc1.frequency);
+
+    osc1.connect(voiceBus);
+
+    // Add initial breathy "H-" aspiration burst at onset of shout
+    if (this.noiseBuffer) {
+      const breath = this.ctx.createBufferSource();
+      breath.buffer = this.noiseBuffer;
+      const bGain = this.ctx.createGain();
+      bGain.gain.setValueAtTime(0.32, now);
+      bGain.gain.exponentialRampToValueAtTime(0.02, now + 0.14);
+      breath.connect(bGain);
+      bGain.connect(voiceBus);
+      breath.start(now);
+      breath.stop(now + 0.18);
+    }
+
+    // 3 Parallel Human Vocal-Tract Formant Filters ("AAAH / HEY!" open shout vowel)
+    const formants = [
+      { freq: 760,  q: 4.2, gain: 0.95 }, // F1 open jaw vowel
+      { freq: 1320, q: 5.0, gain: 0.72 }, // F2 forward shout resonance
+      { freq: 2650, q: 5.5, gain: 0.42 }, // F3 speaker presence/bite
+    ];
+
+    const shoutMix = this.ctx.createGain();
+    shoutMix.gain.value = 0.72;
+    shoutMix.connect(this.masterGain);
+
+    // Subtle outdoor slapback echo for Loud Talker scale!
+    const delay = this.ctx.createDelay(0.3);
+    delay.delayTime.value = 0.11;
+    const echoGain = this.ctx.createGain();
+    echoGain.gain.value = 0.24;
+    shoutMix.connect(delay);
+    delay.connect(echoGain);
+    echoGain.connect(this.masterGain);
+
+    formants.forEach(({ freq, q, gain }) => {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(freq * 0.92, now);
+      bp.frequency.linearRampToValueAtTime(freq * 1.06, now + 0.08);
+      bp.frequency.linearRampToValueAtTime(freq * 0.88, now + dur);
+      bp.Q.value = q;
+      const fg = this.ctx.createGain();
+      fg.gain.value = gain;
+      voiceBus.connect(bp);
+      bp.connect(fg);
+      fg.connect(shoutMix);
+    });
+
+    // Subtle chest-thump sub punch underneath the Loud Talker shockwave
     const sub = this.ctx.createOscillator();
     const subGain = this.ctx.createGain();
     sub.type = 'sine';
-    sub.frequency.setValueAtTime(165, now);
-    sub.frequency.exponentialRampToValueAtTime(42, now + 0.42);
-    subGain.gain.setValueAtTime(0.75, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(48, now + 0.28);
+    subGain.gain.setValueAtTime(0.36, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
     sub.connect(subGain);
     subGain.connect(this.masterGain);
+
+    osc1.start(now);
+    lfo.start(now);
     sub.start(now);
-    sub.stop(now + 0.5);
-
-    // Mid-range brassy "YO!" formant burst
-    const mid = this.ctx.createOscillator();
-    const midFilter = this.ctx.createBiquadFilter();
-    const midGain = this.ctx.createGain();
-    mid.type = 'sawtooth';
-    mid.frequency.setValueAtTime(195, now);
-    mid.frequency.linearRampToValueAtTime(240, now + 0.09);
-    mid.frequency.exponentialRampToValueAtTime(115, now + 0.34);
-
-    midFilter.type = 'bandpass';
-    midFilter.frequency.setValueAtTime(750, now);
-    midFilter.Q.value = 3.2;
-
-    midGain.gain.setValueAtTime(0.32, now);
-    midGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-
-    mid.connect(midFilter);
-    midFilter.connect(midGain);
-    midGain.connect(this.masterGain);
-    mid.start(now);
-    mid.stop(now + 0.38);
+    osc1.stop(now + dur + 0.05);
+    lfo.stop(now + dur + 0.05);
+    sub.stop(now + 0.34);
   }
 
   // Dual-tone Toyota Camry horn (played with Loud Talker when HONK / YELL while driving!)

@@ -1174,15 +1174,16 @@ export class MissionManager {
         }
       }
 
-      // Solid separation from the parked Black Camry
-      if (camry) {
-        const cdx = dog.mesh.position.x - camry.position.x;
-        const cdz = dog.mesh.position.z - camry.position.z;
+      // Solid separation from all parked vehicles (Camry + Golf Carts!)
+      const vehList = Array.isArray(camry) ? camry : camry ? [camry] : [];
+      for (const veh of vehList) {
+        const cdx = dog.mesh.position.x - veh.position.x;
+        const cdz = dog.mesh.position.z - veh.position.z;
         const cDist = Math.hypot(cdx, cdz) || 0.001;
-        const minCar = 2.4;
+        const minCar = veh.vehicleType === 'cart' ? 1.75 : 2.4;
         if (cDist < minCar) {
-          dog.mesh.position.x = camry.position.x + (cdx / cDist) * minCar;
-          dog.mesh.position.z = camry.position.z + (cdz / cDist) * minCar;
+          dog.mesh.position.x = veh.position.x + (cdx / cDist) * minCar;
+          dog.mesh.position.z = veh.position.z + (cdz / cDist) * minCar;
         }
       }
 
