@@ -150,9 +150,15 @@ export class GolfSimulator {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+
+    // Subtle cool sky rim fill light so golfer James & Tyler Durkee pop cleanly on the tee box!
+    this.rimLight = new THREE.DirectionalLight(0xdbeafe, 0.5);
+    this.rimLight.position.set(-45, 36, -50);
+    this.scene.add(this.rimLight);
 
     // Golf game state
     this.holeIndex = 0;
@@ -259,9 +265,9 @@ export class GolfSimulator {
       this.golferRoot.add(m);
     }
 
-    // Club Swing Pivot anchored near James's hands
+    // Club Swing Pivot anchored right between James's 5-finger hands!
     this.clubPivot = new THREE.Group();
-    this.clubPivot.position.set(0.02, 1.08, 0.36);
+    this.clubPivot.position.set(0.0, 1.02, 0.44);
     this.golferRoot.add(this.clubPivot);
 
     this.clubMeshes = {
@@ -270,7 +276,7 @@ export class GolfSimulator {
       golfPutter: assets.cloneModel('golfPutter', false) || new THREE.Group(),
     };
     Object.values(this.clubMeshes).forEach((cm) => {
-      cm.scale.setScalar(1.06);
+      cm.scale.setScalar(1.24);
       cm.visible = false;
       this.clubPivot.add(cm);
     });
@@ -867,9 +873,8 @@ export class GolfSimulator {
       this.gLeftArm.rotation.z = -0.26 + swingVal * 0.85 * scale;
       this.gRightArm.rotation.z = 0.26 + swingVal * 0.85 * scale;
     }
-    // Swing club in the golfer's plane (golfer faces +Z locally, target is to golfer's left -> +X locally!)
-    // Negative Z rotation swings back (-X), Positive Z rotation swings through toward target (+X)!
-    this.clubPivot.rotation.set(0.32, 0, swingVal * 2.05 * scale);
+    // Angle club shaft forward (-0.36 around X extends -Y shaft toward +Z golf ball!)
+    this.clubPivot.rotation.set(-0.36, 0, swingVal * 2.05 * scale);
   }
 
   _computeRecommendedPower() {

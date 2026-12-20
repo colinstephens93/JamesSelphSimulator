@@ -180,9 +180,15 @@ sunLight.shadow.camera.left = -shadowExtent;
 sunLight.shadow.camera.right = shadowExtent;
 sunLight.shadow.camera.top = shadowExtent;
 sunLight.shadow.camera.bottom = -shadowExtent;
-sunLight.shadow.bias = -0.0005;
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.025;
 scene.add(sunLight);
 scene.add(sunLight.target);
+
+// Cool sky back-rim fill light for lifelike character & vehicle silhouette separation!
+const rimLight = new THREE.DirectionalLight(0xc7e6ff, 0.52);
+rimLight.position.set(-48, 34, -42);
+scene.add(rimLight);
 
 // === HUD DOM References ===
 const titleScreen = document.getElementById('title-screen');

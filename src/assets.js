@@ -17,6 +17,7 @@ const MODEL_MANIFEST = {
   golfCart: './models/golf_cart.glb',
   treeOak: './models/tree_oak.glb',
   treePine: './models/tree_pine.glb',
+  dog: './models/dog.glb',
 };
 
 class AssetRegistry {
@@ -64,6 +65,7 @@ class AssetRegistry {
   }
 
   _prepareModel(root) {
+    const tex = this.textures || {};
     root.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true;
@@ -73,6 +75,41 @@ class AssetRegistry {
           for (const m of mats) {
             if ('envMapIntensity' in m) {
               m.envMapIntensity = 1.15;
+            }
+            // Apply subtle micro-surface normal/bump realism to characters, clothing, hair & fur!
+            const mName = (m.name || '').toLowerCase();
+            if ('bumpMap' in m && !m.bumpMap) {
+              if (mName.includes('skin')) {
+                if (tex.skinBump) {
+                  m.bumpMap = tex.skinBump;
+                  m.bumpScale = 0.0045;
+                  m.roughness = Math.min(0.62, m.roughness || 0.56);
+                }
+              } else if (
+                mName.includes('fabric') ||
+                mName.includes('shirt') ||
+                mName.includes('polo') ||
+                mName.includes('pants') ||
+                mName.includes('shorts') ||
+                mName.includes('sweater') ||
+                mName.includes('jeans') ||
+                mName.includes('chino')
+              ) {
+                if (tex.fabricBump) {
+                  m.bumpMap = tex.fabricBump;
+                  m.bumpScale = 0.011;
+                }
+              } else if (
+                mName.includes('hair') ||
+                mName.includes('beard') ||
+                mName.includes('dogcoat') ||
+                mName.includes('dogear')
+              ) {
+                if (tex.hairBump) {
+                  m.bumpMap = tex.hairBump;
+                  m.bumpScale = 0.015;
+                }
+              }
             }
           }
         }
@@ -443,6 +480,70 @@ function buildSimulatorTextures(aniso = 4) {
     aniso
   );
 
+  // 10. Subtle Micro-Skin Pore Bump Map (eliminates plastic CG look on faces & arms!)
+  const skinBump = makeCanvasTex(
+    256,
+    (ctx, s) => {
+      const rand = seededRand(808);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 4800; i++) {
+        const v = Math.floor(110 + rand() * 36);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(rand() * s, rand() * s, 1.5, 1.5);
+      }
+    },
+    6,
+    6,
+    false,
+    aniso
+  );
+
+  // 11. Woven Cotton / Performance Fabric Micro-Weave Bump Map
+  const fabricBump = makeCanvasTex(
+    256,
+    (ctx, s) => {
+      const rand = seededRand(909);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 3) {
+        for (let x = 0; x < s; x += 3) {
+          const weave = ((x / 3 + y / 3) % 2 === 0 ? 156 : 102) + Math.floor((rand() - 0.5) * 14);
+          ctx.fillStyle = `rgb(${weave},${weave},${weave})`;
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
+    },
+    10,
+    10,
+    false,
+    aniso
+  );
+
+  // 12. Fine Hair / Beard / Fur Strand Directional Bump Map
+  const hairBump = makeCanvasTex(
+    256,
+    (ctx, s) => {
+      const rand = seededRand(1010);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 1600; i++) {
+        const x = rand() * s;
+        const v = Math.floor(85 + rand() * 88);
+        ctx.strokeStyle = `rgb(${v},${v},${v})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + (rand() - 0.5) * 6, s);
+        ctx.stroke();
+      }
+    },
+    6,
+    4,
+    false,
+    aniso
+  );
+
   return {
     grassMap,
     grassBump,
@@ -454,5 +555,8 @@ function buildSimulatorTextures(aniso = 4) {
     brickMap,
     sidingMap,
     waterBump,
+    skinBump,
+    fabricBump,
+    hairBump,
   };
 }

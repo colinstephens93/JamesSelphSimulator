@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sharedBlobShadowTex } from './player.js';
 import { sound } from './audio.js';
+import { assets } from './assets.js';
 
 function createMissionRing(color = 0xfacc15, radius = 2.15) {
   const group = new THREE.Group();
@@ -31,72 +32,63 @@ function createMissionRing(color = 0xfacc15, radius = 2.15) {
 
 function createDogMesh(bodyColor, earColor, scale = 1.0) {
   const group = new THREE.Group();
-  const flat = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
 
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(1.1 * scale, 1.3 * scale),
-    new THREE.MeshBasicMaterial({ map: sharedBlobShadowTex, transparent: true, depthWrite: false })
+    new THREE.MeshBasicMaterial({ map: sharedBlobShadowTex, transparent: true, depthWrite: false, opacity: 0.45 })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.025;
   group.add(shadow);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.78), flat(bodyColor));
+  const dogGlb = assets.cloneModel('dog', true);
+  if (dogGlb) {
+    dogGlb.traverse((child) => {
+      if (child.isMesh && child.material) {
+        const mName = child.material.name || '';
+        if (mName.startsWith('DogCoatMat')) child.material.color.setHex(bodyColor);
+        if (mName.startsWith('DogEarMat')) child.material.color.setHex(earColor);
+      }
+    });
+    group.add(dogGlb);
+    const tail = dogGlb.getObjectByName('DogTail') || new THREE.Group();
+    group.scale.setScalar(scale * 1.05);
+    return { group, tail };
+  }
+
+  // Fallback
+  const pbr = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.45, 10, 16), pbr(bodyColor));
+  body.rotation.x = Math.PI / 2;
   body.position.set(0, 0.42, 0);
+  body.castShadow = true;
   group.add(body);
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.34), flat(bodyColor));
-  head.position.set(0, 0.62, 0.42);
-  group.add(head);
-
-  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.18), flat(0x1f2937));
-  snout.position.set(0, 0.56, 0.62);
-  group.add(snout);
-
-  const earL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.18, 0.1), flat(earColor));
-  earL.position.set(-0.15, 0.76, 0.38);
-  const earR = earL.clone();
-  earR.position.x = 0.15;
-  group.add(earL, earR);
-
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.08), flat(earColor));
-  tail.position.set(0, 0.64, -0.42);
-  tail.rotation.x = -0.45;
+  const tail = new THREE.Group();
   group.add(tail);
-
-  const legGeo = new THREE.BoxGeometry(0.11, 0.28, 0.11);
-  [[-0.14, 0.24], [0.14, 0.24], [-0.14, -0.24], [0.14, -0.24]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(legGeo, flat(bodyColor));
-    leg.position.set(lx, 0.14, lz);
-    group.add(leg);
-  });
-
   group.scale.setScalar(scale);
   return { group, tail };
 }
 
 function createTupperwareContainer() {
   const g = new THREE.Group();
-  const flat = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+  const pbr = (c, r = 0.55) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
 
-  // Black meal-prep container base
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.52), flat(0x1e293b));
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.52), pbr(0x1e293b, 0.42));
   base.position.y = 0.11;
+  base.castShadow = true;
   g.add(base);
 
-  // Costco meat (brown-red), rice (white), broccoli (green)
-  const meat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.42), flat(0x92400e));
+  const meat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.42), pbr(0x92400e, 0.65));
   meat.position.set(-0.2, 0.22, 0);
-  const rice = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.42), flat(0xf8fafc));
+  const rice = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.42), pbr(0xf8fafc, 0.72));
   rice.position.set(0.06, 0.21, 0);
-  const broc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.42), flat(0x16a34a));
+  const broc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.42), pbr(0x16a34a, 0.75));
   broc.position.set(0.26, 0.22, 0);
   g.add(meat, rice, broc);
 
-  // Translucent clear snap lid
   const lid = new THREE.Mesh(
     new THREE.BoxGeometry(0.8, 0.05, 0.56),
-    new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.62 })
+    new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.12, clearcoat: 1.0, transparent: true, opacity: 0.55 })
   );
   lid.position.y = 0.28;
   g.add(lid);
@@ -105,33 +97,37 @@ function createTupperwareContainer() {
 
 function createGoldenBourbonBottle() {
   const g = new THREE.Group();
-  const goldMat = new THREE.MeshLambertMaterial({
+  const goldMat = new THREE.MeshPhysicalMaterial({
     color: 0xfacc15,
+    roughness: 0.14,
+    metalness: 0.88,
+    clearcoat: 1.0,
     emissive: 0xd97706,
-    emissiveIntensity: 0.45,
-    flatShading: true,
+    emissiveIntensity: 0.32,
   });
 
-  // Iconic Blanton's grenade-shaped faceted bottle!
-  const body = new THREE.Mesh(new THREE.DodecahedronGeometry(0.52, 0), goldMat);
+  // Iconic Blanton's rounded faceted decanter bottle!
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.50, 24, 18), goldMat);
+  body.scale.set(1.0, 0.92, 1.0);
   body.position.y = 0.85;
+  body.castShadow = true;
   g.add(body);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.42, 8), goldMat);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.21, 0.44, 20), goldMat);
   neck.position.y = 1.42;
+  neck.castShadow = true;
   g.add(neck);
 
-  // Iconic Horse & Jockey topper!
-  const stopper = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+  const stopper = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 20), goldMat);
   stopper.position.y = 1.66;
-  const horse = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.12), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+  const horse = new THREE.Mesh(new THREE.CapsuleGeometry(0.10, 0.24, 8, 12), goldMat);
+  horse.rotation.z = Math.PI / 2;
   horse.position.y = 1.84;
   g.add(stopper, horse);
 
-  // Vertical golden light pillar
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.45, 0.75, 5.5, 12, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.CylinderGeometry(0.45, 0.75, 5.5, 20, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })
   );
   beam.position.y = 2.75;
   g.add(beam);
