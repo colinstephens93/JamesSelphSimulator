@@ -435,6 +435,192 @@ class SoundEngine {
       osc.stop(t + 0.16);
     });
   }
+
+  // === Realistic Golf Simulator Audio ===
+  playGolfSwing(clubType = 'driver', power = 1.0) {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const p = Math.max(0.25, Math.min(1.2, power));
+
+    // Aerodynamic clubhead whoosh right before impact
+    if (this.noiseBuffer && clubType !== 'putter') {
+      const whoosh = this.ctx.createBufferSource();
+      whoosh.buffer = this.noiseBuffer;
+      const wf = this.ctx.createBiquadFilter();
+      wf.type = 'bandpass';
+      wf.frequency.setValueAtTime(320, now);
+      wf.frequency.exponentialRampToValueAtTime(1400, now + 0.08);
+      wf.Q.value = 2.2;
+      const wg = this.ctx.createGain();
+      wg.gain.setValueAtTime(0.001, now);
+      wg.gain.linearRampToValueAtTime(0.16 * p, now + 0.05);
+      wg.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      whoosh.connect(wf);
+      wf.connect(wg);
+      wg.connect(this.masterGain);
+      whoosh.start(now);
+      whoosh.stop(now + 0.14);
+    }
+
+    if (clubType === 'putter') {
+      // Crisp soft putter "tock"
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.045);
+      g.gain.setValueAtTime(0.24 * p, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.07);
+      return;
+    }
+
+    if (clubType === 'driver' || clubType === 'wood') {
+      // Signature titanium driver metallic "PING / CRACK"!
+      const freqs = clubType === 'driver' ? [2650, 3920, 1480] : [2200, 3300, 1250];
+      freqs.forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = idx === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.94, now + 0.22);
+        g.gain.setValueAtTime((idx === 0 ? 0.28 : 0.13) * p, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + (idx === 0 ? 0.24 : 0.14));
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      });
+    } else {
+      // Forged iron / wedge crisp compression + divot thwack
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1250, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.09);
+      g.gain.setValueAtTime(0.28 * p, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+
+    // Impact crack transient
+    if (this.noiseBuffer) {
+      const crack = this.ctx.createBufferSource();
+      crack.buffer = this.noiseBuffer;
+      const cf = this.ctx.createBiquadFilter();
+      cf.type = 'bandpass';
+      cf.frequency.value = clubType === 'driver' ? 2400 : 1400;
+      cf.Q.value = 1.4;
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(0.32 * p, now);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      crack.connect(cf);
+      cf.connect(cg);
+      cg.connect(this.masterGain);
+      crack.start(now);
+      crack.stop(now + 0.08);
+    }
+  }
+
+  playGolfBounce(surface = 'fairway', intensity = 0.6) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const vol = Math.max(0.04, Math.min(0.3, intensity * 0.22));
+    if (surface === 'sand' && this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1100;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(vol * 1.1, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      src.connect(f);
+      f.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + 0.18);
+      return;
+    }
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(surface === 'green' ? 240 : 185, now);
+    osc.frequency.exponentialRampToValueAtTime(65, now + 0.07);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  playWaterSplash() {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Kerplunk pitch drop + filtered spray noise
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(360, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.18);
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.24);
+
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(1400, now);
+      f.frequency.exponentialRampToValueAtTime(480, now + 0.45);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.28, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      src.connect(f);
+      f.connect(ng);
+      ng.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + 0.5);
+    }
+  }
+
+  playGolfCupDrop() {
+    this.unlock();
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Hollow plastic cup rattle (3 rapid decreasing clacks!)
+    const hits = [
+      [0.0, 920, 0.22],
+      [0.065, 760, 0.18],
+      [0.14, 620, 0.12],
+    ];
+    hits.forEach(([off, freq, vol]) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + off);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, now + off + 0.05);
+      g.gain.setValueAtTime(vol, now + off);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.065);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + off);
+      osc.stop(now + off + 0.08);
+    });
+  }
 }
 
 export const sound = new SoundEngine();

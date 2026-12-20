@@ -180,6 +180,8 @@ export class MissionManager {
     this.costcoProfit = 0;
     this.bachelorChoice = null;
     this.rejectedMexicoCity = false;
+    this.golfBestScore = null;
+    this.beatTylerAtGolf = false;
     this.modalOpen = false;
     this.allCompleteTriggered = false;
 
@@ -243,6 +245,13 @@ export class MissionManager {
         done: false,
         mexicoRejected: false,
       },
+      golf: {
+        id: 'golf',
+        title: 'Play Golf w/ Tyler Durkee',
+        done: false,
+        askedPrice: false,
+        bestScore: null,
+      },
     };
   }
 
@@ -257,6 +266,7 @@ export class MissionManager {
       fal: createMissionRing(0xec4899, 2.3),
       roverStart: createMissionRing(0x06b6d4, 2.6),
       roverCP: createMissionRing(0xfacc15, 3.0),
+      tyler: createMissionRing(0x10b981, 2.5),
     };
 
     this.rings.costcoBulk.group.position.copy(this.world.spots.costcoBulk);
@@ -268,6 +278,7 @@ export class MissionManager {
     this.rings.fal.group.position.copy(this.world.spots.fal);
     this.rings.roverStart.group.position.copy(this.world.spots.roverStart);
     this.rings.roverCP.group.position.copy(this.world.spots.roverCheckpoints[0]);
+    this.rings.tyler.group.position.copy(this.world.spots.tyler);
 
     Object.values(this.rings).forEach((r) => this.scene.add(r.group));
     this._syncRingVisibility();
@@ -284,6 +295,7 @@ export class MissionManager {
     this.rings.fal.group.visible = !m.bachelor.done;
     this.rings.roverStart.group.visible = !m.rover.done && !m.rover.started;
     this.rings.roverCP.group.visible = !m.rover.done && m.rover.started;
+    this.rings.tyler.group.visible = true;
 
     if (m.rover.started && !m.rover.done) {
       const cp = this.world.spots.roverCheckpoints[m.rover.checkpoint];
@@ -328,6 +340,9 @@ export class MissionManager {
     }
     if (!m.bachelor.done) {
       targets.push({ id: 'bachelor', title: 'Lock Bachelor Party', pos: this.world.spots.fal, color: '#ec4899' });
+    }
+    if (!m.golf.done) {
+      targets.push({ id: 'golf', title: 'Golf w/ Tyler Durkee', pos: this.world.spots.tyler, color: '#10b981' });
     }
     return targets;
   }
@@ -375,6 +390,12 @@ export class MissionManager {
         progress: m.bachelor.done ? 'DONE' : 'TALK',
         done: m.bachelor.done,
       },
+      {
+        id: 'golf',
+        title: 'Golf w/ Tyler Durkee',
+        progress: m.golf.done ? (m.golf.bestScore ? `${m.golf.bestScore}⛳` : 'DONE') : 'TEE OFF',
+        done: m.golf.done,
+      },
     ];
   }
 
@@ -386,7 +407,7 @@ export class MissionManager {
   _checkAllComplete() {
     this._syncRingVisibility();
     this.cb.onHUDUpdate();
-    if (!this.allCompleteTriggered && this.getCompletedCount() === 6) {
+    if (!this.allCompleteTriggered && this.getCompletedCount() === 7) {
       this.allCompleteTriggered = true;
       this.cb.onPortrait('victory', 999);
       sound.playMissionComplete();
@@ -815,6 +836,151 @@ export class MissionManager {
     render('intro');
   }
 
+  // === MISSION 7: TYLER DURKEE GOLF INVITATION & REALISTIC 3D GOLF SIMULATOR ===
+  _openTylerGolfModal() {
+    this.modalOpen = true;
+    this.cb.onModalOpen();
+    this.cb.onLoudTalker('YO TYLER!!');
+
+    const root = document.getElementById('modal-root');
+    const render = (stage = 'invite') => {
+      const m = this.missions.golf;
+      if (stage === 'invite') {
+        root.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-card tyler-card">
+              <div class="tyler-header">
+                <span class="tyler-badge-icon">⛳</span>
+                <div>
+                  <div class="tyler-name">Tyler Durkee</div>
+                  <div class="tyler-sub">Springfield Country Club • Scratch Golfer &amp; Buddy</div>
+                </div>
+              </div>
+              <p class="tyler-quote">
+                ${
+                  m.done
+                    ? `"Back for a rematch, James?! Grab your clubs—let's run another 3-hole match at Springfield Country Club!"`
+                    : `"Yo James! Perfect Virginia sunshine out here—grab a driver and let's play a round of golf! Three real holes, TrackMan launch monitor, and loser buys the Blanton's."`
+                }
+              </p>
+              <div class="tyler-features">
+                <span>🏌️ 3 Realistic Holes (Par 3/4/5)</span>
+                <span>💨 Live Wind &amp; Magnus Spin</span>
+                <span>📊 TrackMan Telemetry</span>
+              </div>
+              <div class="modal-actions tyler-actions">
+                <button class="modal-btn btn-success" id="btn-tyler-play">Tee It Up! ⛳</button>
+                ${
+                  !m.askedPrice
+                    ? `<button class="modal-btn btn-primary" id="btn-tyler-price">Greens Fees $600?!</button>`
+                    : ''
+                }
+                <button class="modal-btn btn-ghost" id="btn-tyler-later">Later</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btn-tyler-play').addEventListener('click', () => {
+          sound.playPop(760);
+          root.innerHTML = '';
+          this.modalOpen = false;
+          this.cb.onModalClose();
+          if (this.cb.onStartGolf) this.cb.onStartGolf();
+        });
+
+        const priceBtn = document.getElementById('btn-tyler-price');
+        if (priceBtn) {
+          priceBtn.addEventListener('click', () => {
+            m.askedPrice = true;
+            sound.playPop(640);
+            this.cb.onLoudTalker('FREE GOLF?! COUNT ME IN!!');
+            this.cb.onPortrait('scheming', 3.5);
+            render('free');
+          });
+        }
+
+        document.getElementById('btn-tyler-later').addEventListener('click', () => {
+          sound.playPop(480);
+          root.innerHTML = '';
+          this.modalOpen = false;
+          this.cb.onModalClose();
+        });
+        return;
+      }
+
+      if (stage === 'free') {
+        root.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-card tyler-card">
+              <div class="tyler-header">
+                <span class="tyler-badge-icon">🏌️</span>
+                <div>
+                  <div class="tyler-name">Tyler Durkee</div>
+                  <div class="tyler-sub">Laughing at the First Tee</div>
+                </div>
+              </div>
+              <p class="tyler-quote">
+                "Relax James—greens fees are on me! No $600 Mexico City flights here. Let's see if those calf raises actually added any clubhead speed!"
+              </p>
+              <div class="modal-actions tyler-actions">
+                <button class="modal-btn btn-success" id="btn-tyler-go">Let's Play Golf! ⛳</button>
+                <button class="modal-btn btn-ghost" id="btn-tyler-close">Later</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById('btn-tyler-go').addEventListener('click', () => {
+          sound.playPop(780);
+          root.innerHTML = '';
+          this.modalOpen = false;
+          this.cb.onModalClose();
+          if (this.cb.onStartGolf) this.cb.onStartGolf();
+        });
+        document.getElementById('btn-tyler-close').addEventListener('click', () => {
+          root.innerHTML = '';
+          this.modalOpen = false;
+          this.cb.onModalClose();
+        });
+      }
+    };
+
+    render('invite');
+  }
+
+  completeGolfRound(result) {
+    if (!result || !result.completed) {
+      this.cb.onToast('Returned from Springfield Country Club. Talk to Tyler Durkee anytime to play!', '#94a3b8');
+      return;
+    }
+
+    const m = this.missions.golf;
+    const firstClear = !m.done;
+    m.done = true;
+    if (m.bestScore === null || result.jamesTotal < m.bestScore) {
+      m.bestScore = result.jamesTotal;
+      this.golfBestScore = result.jamesTotal;
+    }
+    if (result.beatTyler) this.beatTylerAtGolf = true;
+
+    const reward = result.beatTyler ? 200 : 140;
+    if (firstClear) {
+      this._addCash(reward);
+      sound.playMissionComplete();
+    } else {
+      this._addCash(50);
+      sound.playChaChing();
+    }
+
+    this.cb.onPortrait('victory', 5);
+    this.cb.onLoudTalker(result.beatTyler ? 'BEAT TYLER ON THE LINKS!!' : 'WHAT A ROUND TYLER!!');
+    this.cb.onToast(
+      `Golf Match Complete! James ${result.jamesTotal} vs Tyler ${result.tylerTotal} (+$${firstClear ? reward : 50})`,
+      '#4ade80'
+    );
+    this._checkAllComplete();
+  }
+
   update(dt, elapsed) {
     // Animate mission rings
     Object.values(this.rings).forEach((r) => {
@@ -902,6 +1068,11 @@ export class MissionManager {
         this.activePrompt = {
           label: 'START WALK',
           action: () => this._startRoverWalk(),
+        };
+      } else if (p.distanceTo(this.world.spots.tyler) < 3.6) {
+        this.activePrompt = {
+          label: m.golf.done ? 'PLAY GOLF ⛳' : 'TALK TO TYLER',
+          action: () => this._openTylerGolfModal(),
         };
       }
     }
@@ -1047,6 +1218,8 @@ export class MissionManager {
     this.costcoProfit = 0;
     this.bachelorChoice = null;
     this.rejectedMexicoCity = false;
+    this.golfBestScore = null;
+    this.beatTylerAtGolf = false;
     this.modalOpen = false;
     this.allCompleteTriggered = false;
     this.roverScatter = 0;

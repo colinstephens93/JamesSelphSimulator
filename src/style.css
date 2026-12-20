@@ -414,7 +414,7 @@ body {
 /* Floating Toasts & Rover Bar directly below Mini-Map */
 .hud-mid-top {
   position: absolute;
-  top: calc(104px + var(--safe-top));
+  top: calc(116px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1299,5 +1299,514 @@ body {
   }
   .bach-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+
+/* === Tyler Durkee Golf Invitation Card === */
+.tyler-card {
+  background: linear-gradient(155deg, #06281c, #0f172a);
+  color: #f8fafc;
+  border: 2px solid #10b981;
+  max-width: 540px;
+}
+
+.tyler-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.tyler-badge-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #10b981, #047857);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);
+}
+
+.tyler-name {
+  font-size: 19px;
+  font-weight: 900;
+  color: #6ee7b7;
+}
+
+.tyler-sub {
+  font-size: 12px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.tyler-quote {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-style: italic;
+  background: rgba(255, 255, 255, 0.07);
+  padding: 12px 14px;
+  border-radius: 12px;
+  border-left: 4px solid #10b981;
+}
+
+.tyler-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tyler-features span {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(110, 231, 183, 0.32);
+  color: #d1fae5;
+}
+
+.tyler-actions {
+  background: transparent;
+  padding: 6px 0 0;
+  flex-wrap: wrap;
+}
+
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+/* === Realistic 3D Golf Simulator HUD (TrackMan Broadcast Style) === */
+.golf-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+}
+
+.golf-ui.active {
+  display: flex;
+}
+
+.golf-card {
+  background: rgba(10, 18, 32, 0.82);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  border-radius: 13px;
+  color: #f8fafc;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.golf-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.golf-hole-box {
+  padding: 8px 14px;
+}
+
+.golf-hole-num {
+  font-size: 13px;
+  font-weight: 900;
+  color: #facc15;
+  letter-spacing: 0.6px;
+}
+
+.golf-hole-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.golf-dist-box {
+  padding: 7px 18px;
+  text-align: center;
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+.golf-dist-val {
+  font-size: 24px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.golf-lie-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.golf-lie-badge {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.6px;
+}
+
+.golf-lie-badge.lie-tee,
+.golf-lie-badge.lie-fairway { background: #15803d; color: #dcfce7; }
+.golf-lie-badge.lie-green { background: #10b981; color: #052e16; }
+.golf-lie-badge.lie-rough { background: #365314; color: #ecfccb; }
+.golf-lie-badge.lie-sand { background: #d97706; color: #fef3c7; }
+
+.golf-wind-pill {
+  font-size: 11px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+
+.golf-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.golf-score-box {
+  padding: 5px 11px;
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+}
+
+.golf-score-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #94a3b8;
+  font-weight: 800;
+}
+
+.golf-score-row strong {
+  font-size: 15px;
+  color: #facc15;
+}
+
+.golf-score-row.tyler strong {
+  color: #6ee7b7;
+}
+
+.golf-mini-btn {
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 8px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.golf-mini-btn.danger {
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fecaca;
+}
+
+/* Tyler Durkee Commentary Toast */
+.golf-tyler-banner {
+  position: absolute;
+  top: calc(78px + var(--safe-top));
+  left: 50%;
+  transform: translate(-50%, -8px);
+  background: rgba(6, 40, 28, 0.92);
+  border: 1.5px solid #10b981;
+  color: #ecfdf5;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  max-width: 82vw;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.golf-tyler-banner.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* TrackMan Telemetry Card */
+.golf-telemetry {
+  position: absolute;
+  left: calc(14px + var(--safe-left));
+  bottom: calc(14px + var(--safe-bottom));
+  padding: 10px 12px;
+  width: 214px;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.golf-tel-title {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #38bdf8;
+  margin-bottom: 6px;
+}
+
+.golf-tel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.golf-tel-grid div {
+  display: flex;
+  flex-direction: column;
+}
+
+.golf-tel-grid span {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.golf-tel-grid strong {
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bottom Deck: Club Selector + 3-Click Precision Swing Gauge (Anchored cleanly at bottom!) */
+.golf-bottom-deck {
+  position: absolute;
+  bottom: calc(12px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(470px, 92vw);
+  background: rgba(10, 18, 32, 0.86);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border-radius: 16px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+
+.golf-club-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.golf-ctrl-btn {
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  background: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 7px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.golf-club-pill {
+  flex: 1;
+  text-align: center;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  border-radius: 10px;
+  padding: 4px 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.golf-club-pill span {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.golf-club-pill small {
+  font-size: 10px;
+  font-weight: 800;
+  color: #6ee7b7;
+}
+
+.golf-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.golf-meter-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fde047;
+  letter-spacing: 0.5px;
+}
+
+.golf-meter-track {
+  position: relative;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.golf-meter-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  background: linear-gradient(90deg, #38bdf8, #4ade80, #facc15, #f97316);
+  transition: opacity 0.1s;
+}
+
+.golf-meter-sweetspot {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 41%;
+  width: 18%;
+  background: rgba(34, 197, 94, 0.72);
+  border-left: 2px solid #ffffff;
+  border-right: 2px solid #ffffff;
+  z-index: 2;
+}
+
+.golf-meter-target {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #ffffff;
+  box-shadow: 0 0 8px #facc15;
+  transform: translateX(-50%);
+  z-index: 3;
+}
+
+.golf-meter-cursor {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  border-radius: 3px;
+  background: #ffffff;
+  border: 1.5px solid #0f172a;
+  box-shadow: 0 0 10px #ffffff;
+  transform: translateX(-50%);
+  z-index: 4;
+}
+
+.golf-swing-btn {
+  width: 100%;
+  border: 2px solid #ffffff;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.9px;
+  padding: 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45);
+}
+
+.golf-swing-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Hole Complete Scorecard Modal */
+.golf-result-card {
+  background: linear-gradient(160deg, #06281c, #0f172a);
+  color: #f8fafc;
+  border: 2px solid #10b981;
+  max-width: 520px;
+  pointer-events: auto;
+}
+
+.golf-res-kicker {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #6ee7b7;
+}
+
+.golf-res-term {
+  font-size: 28px;
+  font-weight: 900;
+  margin: 2px 0 8px;
+}
+
+.golf-res-quote {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-style: italic;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 10px 12px;
+  border-radius: 10px;
+  border-left: 3px solid #facc15;
+}
+
+.golf-scorecard {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.golf-scorecard th,
+.golf-scorecard td {
+  padding: 7px 8px;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.golf-scorecard th:first-child,
+.golf-scorecard td:first-child {
+  text-align: left;
+}
+
+.golf-scorecard th {
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.golf-scorecard tr.total-row td {
+  border-top: 2px solid rgba(250, 204, 21, 0.5);
+  color: #facc15;
+  font-weight: 900;
+}
+
+@media (max-width: 780px) {
+  .golf-telemetry {
+    display: none;
   }
 }

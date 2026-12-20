@@ -2,34 +2,36 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { sharedBlobShadowTex } from './player.js';
 import { sound } from './audio.js';
+import { assets } from './assets.js';
 
 function createPlateTexture(text) {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 64;
+  canvas.width = 256;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillRect(0, 0, 256, 128);
   ctx.fillStyle = '#1d4ed8';
-  ctx.fillRect(0, 0, 128, 14);
+  ctx.fillRect(0, 0, 256, 28);
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 10px sans-serif';
+  ctx.font = 'bold 20px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('VIRGINIA', 64, 10);
+  ctx.fillText('VIRGINIA', 128, 21);
   ctx.fillStyle = '#1e3a8a';
-  ctx.font = '900 28px monospace';
-  ctx.fillText(text, 64, 46);
-  return new THREE.CanvasTexture(canvas);
+  ctx.font = '900 54px monospace';
+  ctx.fillText(text, 128, 92);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
-// Upgraded Black Toyota Camry powered by cannon-es RaycastVehicle (4-wheel spring suspension + drift)
+// High-Poly Blender Black Toyota Camry powered by cannon-es RaycastVehicle
 export class Camry {
   constructor(scene, physics, onBump = null) {
     this.scene = scene;
     this.physics = physics;
     this.onBump = onBump;
 
-    // Visual chassis root synced to chassisBody
     this.group = new THREE.Group();
     this.position = new THREE.Vector3(-12.5, 0.72, 49.5);
     this.spawnPos = new THREE.Vector3(-12.5, 0.72, 49.5);
@@ -54,150 +56,104 @@ export class Camry {
   }
 
   _buildVisuals() {
-    const flat = (color, opts = {}) =>
-      new THREE.MeshStandardMaterial({
-        color,
-        roughness: 0.42,
-        metalness: 0.25,
-        flatShading: true,
-        ...opts,
-      });
-
-    const bodyBlack = flat(0x141821, { roughness: 0.26, metalness: 0.5 });
-    const trimDark = flat(0x0f172a, { roughness: 0.6, metalness: 0.1 });
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      roughness: 0.15,
-      metalness: 0.6,
-      flatShading: true,
-    });
-    const chromeMat = flat(0xe2e8f0, { roughness: 0.15, metalness: 0.85 });
-
-    // Ground contact blob shadow (stays flat on road under Camry even when jumping!)
+    // Contact grounding shadow under chassis (complements real directional shadows!)
     this.shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 5.5),
+      new THREE.PlaneGeometry(3.1, 5.4),
       new THREE.MeshBasicMaterial({
         map: sharedBlobShadowTex,
         transparent: true,
         depthWrite: false,
+        opacity: 0.55,
       })
     );
     this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.position.set(this.spawnPos.x, 0.04, this.spawnPos.z);
+    this.shadow.position.set(this.spawnPos.x, 0.035, this.spawnPos.z);
     this.scene.add(this.shadow);
 
-    // Visual body offset slightly relative to physics chassis center
     this.chassis = new THREE.Group();
-    this.chassis.position.y = -0.14;
+    this.chassis.position.y = -0.18;
     this.group.add(this.chassis);
 
-    // Lower sedan body (forward is +Z)
-    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.64, 4.46), bodyBlack);
-    lowerBody.position.set(0, 0.2, 0);
-    this.chassis.add(lowerBody);
+    const camryGlb = assets.cloneModel('camry', true);
+    this.headlightMats = [];
+    this.taillightMats = [];
 
-    // Sculpted Camry hood
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.14, 1.42), bodyBlack);
-    hood.position.set(0, 0.54, 1.32);
-    hood.rotation.x = 0.08;
-    this.chassis.add(hood);
-
-    // Cabin roof & pillars
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.56, 2.05), bodyBlack);
-    cabin.position.set(0, 0.76, -0.18);
-    this.chassis.add(cabin);
-
-    // Tinted glass
-    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.44, 0.08), glassMat);
-    frontGlass.position.set(0, 0.74, 0.85);
-    frontGlass.rotation.x = -0.34;
-    const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.42, 0.08), glassMat);
-    rearGlass.position.set(0, 0.74, -1.2);
-    rearGlass.rotation.x = 0.34;
-    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.38, 1.52), glassMat);
-    sideGlass.position.set(0, 0.77, -0.18);
-    this.chassis.add(frontGlass, rearGlass, sideGlass);
-
-    // Front grille & chrome Toyota emblem
-    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.1), trimDark);
-    grille.position.set(0, 0.1, 2.23);
-    const emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 8), chromeMat);
-    emblem.rotation.x = Math.PI / 2;
-    emblem.position.set(0, 0.3, 2.24);
-    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.08, 0.22), trimDark);
-    spoiler.position.set(0, 0.58, -2.14);
-    this.chassis.add(grille, emblem, spoiler);
+    if (camryGlb) {
+      camryGlb.scale.set(1.04, 1.04, 1.02);
+      camryGlb.traverse((child) => {
+        if (child.isMesh && child.material) {
+          const name = child.material.name || '';
+          if (name.startsWith('HeadlightMat')) {
+            this.headlightMats.push(child.material);
+          } else if (name.startsWith('TaillightMat')) {
+            this.taillightMats.push(child.material);
+          }
+        }
+      });
+      this.chassis.add(camryGlb);
+    } else {
+      // Fallback
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.2, metalness: 0.65 });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.72, 4.46), bodyMat);
+      b.position.y = 0.25;
+      b.castShadow = true;
+      this.chassis.add(b);
+    }
 
     // Virginia License Plate: TATER1
     const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.58, 0.29),
-      new THREE.MeshBasicMaterial({ map: createPlateTexture('TATER1') })
+      new THREE.PlaneGeometry(0.56, 0.28),
+      new THREE.MeshStandardMaterial({ map: createPlateTexture('TATER1'), roughness: 0.35, metalness: 0.15 })
     );
-    plate.position.set(0, 0.18, -2.25);
+    plate.position.set(0, 0.31, -2.31);
     plate.rotation.y = Math.PI;
     this.chassis.add(plate);
 
-    // Headlights & Brake/Taillights
-    this.headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-    this.taillightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-
-    const hlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.1), this.headlightMat);
-    hlLeft.position.set(-0.68, 0.3, 2.22);
-    const hlRight = hlLeft.clone();
-    hlRight.position.x = 0.68;
-    const tlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, 0.1), this.taillightMat);
-    tlLeft.position.set(-0.66, 0.32, -2.23);
-    const tlRight = tlLeft.clone();
-    tlRight.position.x = 0.66;
-    this.chassis.add(hlLeft, hlRight, tlLeft, tlRight);
-
-    // Headlight beams
+    // Volumetric-style headlight beams
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfef08a,
       transparent: true,
-      opacity: 0.3,
+      opacity: 0.24,
       depthWrite: false,
     });
     this.beamGroup = new THREE.Group();
-    const beamGeo = new THREE.ConeGeometry(0.95, 3.8, 8, 1, true);
+    const beamGeo = new THREE.ConeGeometry(0.95, 4.2, 16, 1, true);
     beamGeo.rotateX(-Math.PI / 2);
     const bL = new THREE.Mesh(beamGeo, beamMat);
-    bL.position.set(-0.68, 0.24, 4.1);
+    bL.position.set(-0.66, 0.38, 4.35);
     const bR = bL.clone();
-    bR.position.x = 0.68;
+    bR.position.x = 0.66;
     this.beamGroup.add(bL, bR);
     this.beamGroup.visible = false;
     this.chassis.add(this.beamGroup);
 
-    // Mini James driver head visible inside cabin when occupied
+    // Driver silhouette indicator inside cabin when occupied
     this.driverHead = new THREE.Group();
-    const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), flat(0xf1c29b));
-    const hairMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.34), flat(0x231b16));
-    hairMesh.position.y = 0.15;
-    const beardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.15, 0.34), flat(0x1f1713));
-    beardMesh.position.y = -0.11;
-    this.driverHead.add(headMesh, hairMesh, beardMesh);
-    this.driverHead.position.set(0.36, 0.76, -0.05);
+    const headMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 18, 14),
+      new THREE.MeshStandardMaterial({ color: 0xdba27d, roughness: 0.58 })
+    );
+    this.driverHead.add(headMesh);
+    this.driverHead.position.set(0.36, 0.78, -0.05);
     this.driverHead.visible = false;
     this.chassis.add(this.driverHead);
 
-    // 4 independent wheel meshes synced directly to RaycastVehicle world transforms!
-    const tireMat = flat(0x111827, { roughness: 0.85, metalness: 0.05 });
-    const rimMat = flat(0xcbd5e1, { roughness: 0.25, metalness: 0.75 });
-    const tireGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.28, 14);
-    tireGeo.rotateZ(Math.PI / 2);
-    const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.3, 8);
-    rimGeo.rotateZ(Math.PI / 2);
-    const spokeGeo = new THREE.BoxGeometry(0.31, 0.34, 0.07);
-
+    // 4 independent high-poly Blender alloy wheels synced to RaycastVehicle!
     this.wheelMeshes = [];
     for (let i = 0; i < 4; i++) {
-      const wheelGroup = new THREE.Group();
-      wheelGroup.add(
-        new THREE.Mesh(tireGeo, tireMat),
-        new THREE.Mesh(rimGeo, rimMat),
-        new THREE.Mesh(spokeGeo, trimDark)
-      );
+      const wheelGlb = assets.cloneModel('wheel', false);
+      let wheelGroup;
+      if (wheelGlb) {
+        wheelGroup = new THREE.Group();
+        wheelGroup.add(wheelGlb);
+      } else {
+        wheelGroup = new THREE.Group();
+        const tireGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.28, 24);
+        tireGeo.rotateZ(Math.PI / 2);
+        const tire = new THREE.Mesh(tireGeo, new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 }));
+        tire.castShadow = true;
+        wheelGroup.add(tire);
+      }
       this.scene.add(wheelGroup);
       this.wheelMeshes.push(wheelGroup);
     }
@@ -212,14 +168,12 @@ export class Camry {
       angularDamping: 0.35,
     });
 
-    // Main chassis hull collider (placed slightly higher so center of mass sits low -> anti-rollover!)
     this.chassisBody.addShape(
       new CANNON.Box(new CANNON.Vec3(1.0, 0.42, 2.2)),
       new CANNON.Vec3(0, 0.22, 0)
     );
     this.chassisBody.quaternion.setFromEuler(0, this.yaw, 0);
 
-    // Impact bump audio & micro camera-shake when slamming into curbs/walls/props
     this.chassisBody.addEventListener('collide', (e) => {
       const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (impact > 4.0 && this.bumpCooldown <= 0) {
@@ -255,12 +209,11 @@ export class Camry {
       useCustomSlidingRotationalSpeed: true,
     };
 
-    // Wheel order: 0 FL, 1 FR, 2 RL, 3 RR (+Z is front)
     const wheelPositions = [
-      [1.02, 0.06, 1.4],   // Front-Left
-      [-1.02, 0.06, 1.4],  // Front-Right
-      [1.02, 0.06, -1.36], // Rear-Left
-      [-1.02, 0.06, -1.36], // Rear-Right
+      [0.98, 0.06, 1.4],   // Front-Left
+      [-0.98, 0.06, 1.4],  // Front-Right
+      [0.98, 0.06, -1.36], // Rear-Left
+      [-0.98, 0.06, -1.36],// Rear-Right
     ];
 
     wheelPositions.forEach(([x, y, z]) => {
@@ -310,11 +263,9 @@ export class Camry {
     return new THREE.Vector3(this.position.x, 0, this.position.z + 2.6);
   }
 
-  // Simplified One-Stick Arcade Driving (matches walking feel while keeping 4-wheel RaycastVehicle suspension!)
   applyControls(dt, stickInput, moveRefYaw = 0) {
     if (this.bumpCooldown > 0) this.bumpCooldown -= dt;
 
-    // Signed forward speed along chassis +Z
     const forward = new CANNON.Vec3(0, 0, 1);
     this.chassisBody.quaternion.vmult(forward, forward);
     const vel = this.chassisBody.velocity;
@@ -328,7 +279,6 @@ export class Camry {
     let drifting = false;
 
     if (this.isOccupied) {
-      // Camera-relative target direction from virtual joystick / WASD
       const cosY = Math.cos(moveRefYaw);
       const sinY = Math.sin(moveRefYaw);
       const worldX = stickInput.x * cosY + stickInput.y * sinY;
@@ -341,11 +291,9 @@ export class Camry {
         while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
         while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
-        // Smooth front wheel steering toward desired stick angle (+val turns left / +yaw)
         const absAngle = Math.abs(angleDiff);
         steerVal = THREE.MathUtils.clamp(angleDiff * 1.15, -0.62, 0.62);
 
-        // Stick distance controls target speed (gentle push = cruise, full push = top speed!)
         const turnSlowdown = absAngle > 1.15 ? 0.65 : absAngle > 0.55 ? 0.85 : 1.0;
         const targetSpeed = mag * this.maxSpeed * turnSlowdown;
 
@@ -357,7 +305,6 @@ export class Camry {
           rearBrake = 18;
         }
 
-        // Crisp arcade yaw-assist when grounded so 1-stick steering carves like butter
         if (this.vehicle.numWheelsOnGround >= 2 && absAngle > 0.04) {
           const desiredYawRate = THREE.MathUtils.clamp(angleDiff * 4.4, -3.2, 3.2);
           const blend = Math.min(1, dt * 8.5);
@@ -365,13 +312,11 @@ export class Camry {
             (desiredYawRate - this.chassisBody.angularVelocity.y) * blend;
         }
 
-        // Sharp high-speed turns kick out a fun powerslide + tire smoke!
         drifting =
           absAngle > 0.62 &&
           forwardSpeed > 10.5 &&
           this.vehicle.numWheelsOnGround >= 2;
       } else {
-        // Stick released -> smoothly coast & brake to a clean stop
         if (Math.abs(forwardSpeed) > 0.4) {
           frontBrake = 26;
           rearBrake = 26;
@@ -383,7 +328,6 @@ export class Camry {
         }
       }
     } else {
-      // Parked while James is on foot
       frontBrake = 48;
       rearBrake = 48;
     }
@@ -406,7 +350,6 @@ export class Camry {
     this.vehicle.wheelInfos[2].frictionSlip = rearGrip;
     this.vehicle.wheelInfos[3].frictionSlip = rearGrip;
 
-    // Gentle uprighting torque off stunt ramp jumps
     const up = new CANNON.Vec3(0, 1, 0);
     const localUp = new CANNON.Vec3(0, 1, 0);
     this.chassisBody.quaternion.vmult(localUp, localUp);
@@ -421,7 +364,11 @@ export class Camry {
       this.chassisBody.angularVelocity.setZero();
     }
 
-    // Engine & drift audio + brake light feedback
+    const brakeIntensity = this.isOccupied ? (frontBrake > 15 ? 3.2 : 1.1) : 0.45;
+    for (const m of this.taillightMats) {
+      if ('emissiveIntensity' in m) m.emissiveIntensity = brakeIntensity;
+    }
+
     if (this.isOccupied) {
       const throttleRatio = engineForce < 0 ? Math.min(1, Math.abs(engineForce) / 2400) : 0;
       sound.setEngineRunning(true, forwardSpeed / this.maxSpeed, throttleRatio);
@@ -433,9 +380,6 @@ export class Camry {
           this._spawnDriftSmoke();
         }
       }
-      this.taillightMat.color.setHex(frontBrake > 15 ? 0xff1e1e : 0x991b1b);
-    } else {
-      this.taillightMat.color.setHex(0x7f1d1d);
     }
 
     if (this.isOccupied && this.vehicle.numWheelsOnGround === 0 && this.chassisBody.position.y > 1.3) {
@@ -445,22 +389,23 @@ export class Camry {
     }
   }
 
-  // Sync visual chassis, 4 suspended wheels, shadow, lights & drift smoke AFTER physics.step(dt)
   syncAfterPhysics(dt) {
     this._syncVisualsFromPhysics();
 
-    // Alarm headlight flash
     if (this.alarmFlashTimer > 0) {
       this.alarmFlashTimer -= dt;
       const on = Math.floor(this.alarmFlashTimer * 10) % 2 === 0;
       this.beamGroup.visible = on;
-      this.headlightMat.color.setHex(on ? 0xffffff : 0xfef9c3);
+      for (const m of this.headlightMats) {
+        if ('emissiveIntensity' in m) m.emissiveIntensity = on ? 4.0 : 0.8;
+      }
     } else {
       this.beamGroup.visible = this.isOccupied && Math.abs(this.speed) > 1.0;
-      this.headlightMat.color.setHex(0xfef9c3);
+      for (const m of this.headlightMats) {
+        if ('emissiveIntensity' in m) m.emissiveIntensity = this.isOccupied ? 2.4 : 1.2;
+      }
     }
 
-    // Update drift smoke puffs
     for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
       const p = this.smokePuffs[i];
       p.age += dt;
@@ -474,7 +419,7 @@ export class Camry {
         p.mesh.position.y += dt * 1.15;
         const s = 0.65 + t * 1.85;
         p.mesh.scale.setScalar(s);
-        p.mesh.material.opacity = (1 - t) * 0.5;
+        p.mesh.material.opacity = (1 - t) * 0.48;
       }
     }
   }
@@ -484,11 +429,9 @@ export class Camry {
     this.group.quaternion.copy(this.chassisBody.quaternion);
     this.position.copy(this.group.position);
 
-    // Derive heading yaw from forward vector
     const fwd = this.getForwardVector();
     this.yaw = Math.atan2(fwd.x, fwd.z);
 
-    // Sync each wheel mesh directly to RaycastVehicle suspension world transform!
     for (let i = 0; i < this.vehicle.wheelInfos.length; i++) {
       this.vehicle.updateWheelTransform(i);
       const t = this.vehicle.wheelInfos[i].worldTransform;
@@ -496,8 +439,7 @@ export class Camry {
       this.wheelMeshes[i].quaternion.copy(t.quaternion);
     }
 
-    // Keep shadow grounded smoothly beneath the Camry (fades slightly when airborne off ramp!)
-    this.shadow.position.set(this.position.x, 0.04, this.position.z);
+    this.shadow.position.set(this.position.x, 0.035, this.position.z);
     this.shadow.rotation.z = -this.yaw;
     const heightScale = Math.max(0.5, 1 - Math.max(0, this.position.y - 0.7) * 0.14);
     this.shadow.scale.setScalar(heightScale);
@@ -508,8 +450,8 @@ export class Camry {
       this.group.quaternion
     );
     const mesh = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.32, 0),
-      new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.52 })
+      new THREE.SphereGeometry(0.32, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.46, roughness: 0.95 })
     );
     mesh.position.copy(this.position).add(rearOffset);
     this.scene.add(mesh);
