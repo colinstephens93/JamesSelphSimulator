@@ -318,7 +318,18 @@ export class Player {
     return false;
   }
 
-  update(dt, moveInput, worldColliders, bounds, cameraYaw = 0, physics = null, npcs = null, vehicles = null) {
+  update(
+    dt,
+    moveInput,
+    worldColliders,
+    bounds,
+    cameraYaw = 0,
+    physics = null,
+    npcs = null,
+    vehicles = null,
+    ramps = null,
+    walkableDecks = null
+  ) {
     // Update Loud Talker 3D shockwave rings & comic shouts
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const sw = this.shockwaves[i];
@@ -383,18 +394,20 @@ export class Player {
     const speed = Math.hypot(vx, vz);
     this.speed = speed;
 
+    const STEP_HEIGHT = 0.52;
+    const curY = this.position.y;
     const nextX = this.position.x + vx * dt;
     const nextZ = this.position.z + vz * dt;
 
-    if (!this._collides(nextX, this.position.z, worldColliders, bounds)) {
+    if (!this._collides(nextX, this.position.z, curY, worldColliders, bounds, ramps, walkableDecks, STEP_HEIGHT)) {
       this.position.x = nextX;
     }
-    if (!this._collides(this.position.x, nextZ, worldColliders, bounds)) {
+    if (!this._collides(this.position.x, nextZ, curY, worldColliders, bounds, ramps, walkableDecks, STEP_HEIGHT)) {
       this.position.z = nextZ;
     }
 
     // Solid circle-vs-circle character collision with all NPCs (Tyler Durkee, Fal, Costco Clerk, Taters)!
-    if (npcs && npcs.length > 0) {
+    if (npcs && npcs.length > 0 && curY < 1.9) {
       for (let i = 0; i < npcs.length; i++) {
         const npc = npcs[i];
         const nx = npc.group.position.x;
@@ -408,10 +421,10 @@ export class Player {
           const push = minDist - dist;
           const candX = this.position.x + (dx / dist) * push;
           const candZ = this.position.z + (dz / dist) * push;
-          if (!this._collides(candX, this.position.z, worldColliders, bounds)) {
+          if (!this._collides(candX, this.position.z, curY, worldColliders, bounds, ramps, walkableDecks, STEP_HEIGHT)) {
             this.position.x = candX;
           }
-          if (!this._collides(this.position.x, candZ, worldColliders, bounds)) {
+          if (!this._collides(this.position.x, candZ, curY, worldColliders, bounds, ramps, walkableDecks, STEP_HEIGHT)) {
             this.position.z = candZ;
           }
           if (speed > 2.2 && (!npc.bumpCooldown || npc.bumpCooldown <= 0)) {
@@ -428,7 +441,9 @@ export class Player {
     const vehicleList = Array.isArray(vehicles) ? vehicles : vehicles ? [vehicles] : [];
     for (let vi = 0; vi < vehicleList.length; vi++) {
       const veh = vehicleList[vi];
-      if (!veh || veh.isOccupied || this.position.y >= 1.35) continue;
+      const vehTopY = veh ? (veh.vehicleType === 'cart' ? 1.85 : 1.38) : 1.38;
+      // Allow James to jump and stand cleanly on top of the Camry/Golf Cart if his feet clear the roof!
+      if (!veh || veh.isOccupied || this.position.y >= vehTopY - 0.16) continue;
       const cx = veh.position.x;
       const cz = veh.position.z;
       const dx = this.position.x - cx;
@@ -455,27 +470,53 @@ export class Player {
         const worldPushZ = pushLocalX * sinW + pushLocalZ * cosW;
         const candX = this.position.x + worldPushX;
         const candZ = this.position.z + worldPushZ;
-        if (!this._collides(candX, this.position.z, worldColliders, bounds)) {
+        if (!this._collides(candX, this.position.z, curY, worldColliders, bounds, ramps, walkableDecks, STEP_HEIGHT)) {
           this.position.x = candX;
         }
-        if (!this._collides(this.position.x, candZ, worldColliders, bounds)) {
+        if (!this._collides(this.position.x, candZ, curY, worldColliders, bounds, ramps, walkableDecks, STEP_HEIGHT)) {
           this.position.z = candZ;
         }
+      }
+    }
+
+    // Compute exact 3D physical support height beneath James (ground, sloped ramps, wooden dock, low platforms, cars!)
+    const supportY = this._getSupportHeight(
+      this.position.x,
+      this.position.z,
+      this.position.y,
+      worldColliders,
+      ramps,
+      walkableDecks,
+      vehicleList,
+      STEP_HEIGHT
+    );
+
+    // Smooth 3D vertical & ramp-following gravity physics!
+    if (this.isGrounded && this.vy <= 0) {
+      if (supportY >= this.position.y - 0.36 && supportY <= this.position.y + STEP_HEIGHT) {
+        // Glue cleanly up and down ramps & docks without hopping
+        this.position.y = supportY;
+        this.vy = 0;
+      } else if (supportY < this.position.y - 0.36) {
+        // Walked off the high edge of the stunt ramp, dock, or car roof -> launch/fall with gravity!
+        this.isGrounded = false;
       }
     }
 
     if (!this.isGrounded || this.vy > 0) {
       this.vy -= 26 * dt;
       this.position.y += this.vy * dt;
-      if (this.position.y <= 0) {
-        this.position.y = 0;
+      if (this.position.y <= supportY && this.vy <= 0) {
+        this.position.y = supportY;
         this.vy = 0;
         this.isGrounded = true;
       }
     }
 
-    this.shadow.position.y = 0.025 - this.position.y;
-    const shadowScale = Math.max(0.55, 1 - this.position.y * 0.18);
+    // Keep contact shadow resting cleanly on the physical surface right beneath James!
+    const heightAboveSurface = Math.max(0, this.position.y - supportY);
+    this.shadow.position.y = -heightAboveSurface + 0.028;
+    const shadowScale = Math.max(0.55, 1 - heightAboveSurface * 0.18);
     this.shadow.scale.setScalar(shadowScale);
 
     if (physics) {
@@ -532,13 +573,105 @@ export class Player {
     }
   }
 
-  _collides(x, z, colliders, bounds) {
+  _isOnWalkableDeck(x, z, decks) {
+    if (!decks || decks.length === 0) return false;
+    for (let i = 0; i < decks.length; i++) {
+      const d = decks[i];
+      if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  _getSupportHeight(x, z, curY, colliders, ramps, walkableDecks, vehicleList, stepHeight = 0.52) {
+    let supportY = 0;
+
+    // 1. Sloped physical ramps (e.g., South Springfield Blvd Stunt Ramp!)
+    if (ramps && ramps.length > 0) {
+      for (let i = 0; i < ramps.length; i++) {
+        const ramp = ramps[i];
+        if (x >= ramp.minX - 0.2 && x <= ramp.maxX + 0.2 && z >= ramp.minZ - 0.15 && z <= ramp.maxZ + 0.15) {
+          const rh = ramp.getHeightAt(x);
+          if (rh <= curY + stepHeight) {
+            supportY = Math.max(supportY, rh);
+          }
+        }
+      }
+    }
+
+    // 2. Walkable raised decks (e.g., Lake Accotink wooden lakeside dock!)
+    if (walkableDecks && walkableDecks.length > 0) {
+      for (let i = 0; i < walkableDecks.length; i++) {
+        const d = walkableDecks[i];
+        if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ && d.topY <= curY + stepHeight) {
+          supportY = Math.max(supportY, d.topY);
+        }
+      }
+    }
+
+    // 3. Top surfaces of physical static box colliders (benches, counters, parked cars if jumped onto!)
+    const footR = this.radius * 0.65;
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (c.tag === 'pond') continue;
+      const topY = c.maxY !== undefined ? c.maxY : 6;
+      if (topY <= 2.4 && curY >= topY - 0.24) {
+        if (x + footR > c.minX && x - footR < c.maxX && z + footR > c.minZ && z - footR < c.maxZ) {
+          supportY = Math.max(supportY, topY);
+        }
+      }
+    }
+
+    // 4. Top of parked Camry / Golf Carts if James jumps onto them!
+    if (vehicleList && vehicleList.length > 0) {
+      for (let i = 0; i < vehicleList.length; i++) {
+        const veh = vehicleList[i];
+        if (!veh || veh.isOccupied) continue;
+        const vehTopY = veh.vehicleType === 'cart' ? 1.85 : 1.38;
+        if (curY >= vehTopY - 0.24) {
+          const dx = x - veh.position.x;
+          const dz = z - veh.position.z;
+          const cosC = Math.cos(-veh.yaw);
+          const sinC = Math.sin(-veh.yaw);
+          const localX = dx * cosC - dz * sinC;
+          const localZ = dx * sinC + dz * cosC;
+          if (Math.abs(localX) < (veh.halfW || 1.08) && Math.abs(localZ) < (veh.halfL || 2.32)) {
+            supportY = Math.max(supportY, vehTopY);
+          }
+        }
+      }
+    }
+
+    return supportY;
+  }
+
+  _collides(x, z, curY, colliders, bounds, ramps = null, walkableDecks = null, stepHeight = 0.52) {
     if (x < bounds.minX + 1 || x > bounds.maxX - 1 || z < bounds.minZ + 1 || z > bounds.maxZ - 1) {
       return true;
     }
     const r = this.radius;
+
+    // 1. Sloped Ramps: block walking into tall vertical sides/back wall, allow smooth climbing from low end!
+    if (ramps && ramps.length > 0) {
+      for (let i = 0; i < ramps.length; i++) {
+        const ramp = ramps[i];
+        if (x + r > ramp.minX && x - r < ramp.maxX && z + r > ramp.minZ && z - r < ramp.maxZ) {
+          const rampH = ramp.getHeightAt(x);
+          if (rampH > curY + stepHeight) {
+            return true;
+          }
+        }
+      }
+    }
+
+    // 2. Static AABB colliders (height-aware: standing on top clears collision; dock overrides pond water!)
+    const onDock = this._isOnWalkableDeck(x, z, walkableDecks);
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
+      if (c.tag === 'pond' && onDock) continue;
+      const topY = c.maxY !== undefined ? c.maxY : 6;
+      if (curY >= topY - 0.22 && c.tag !== 'pond') continue;
       if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) {
         return true;
       }

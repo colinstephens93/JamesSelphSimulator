@@ -832,7 +832,18 @@ async function bootstrapSimulator() {
       const moveInput = controls.getMoveInput();
       if (player.state === 'foot') {
         const moveRefYaw = camMode === 'chase' ? orbitYaw : 0;
-        player.update(dt, moveInput, world.colliders, world.bounds, moveRefYaw, physics, world.npcs, vehicles);
+        player.update(
+          dt,
+          moveInput,
+          world.colliders,
+          world.bounds,
+          moveRefYaw,
+          physics,
+          world.npcs,
+          vehicles,
+          world.ramps,
+          world.walkableDecks
+        );
         for (const v of vehicles) v.applyControls(dt, { x: 0, y: 0 }, 0);
         physics.step(dt);
         for (const v of vehicles) v.syncAfterPhysics(dt);

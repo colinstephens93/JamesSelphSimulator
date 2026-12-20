@@ -128,6 +128,9 @@ export class PhysicsWorld {
     for (let i = 0; i < this.dynamicProps.length; i++) {
       const rec = this.dynamicProps[i];
       const { body } = rec;
+      const propTopY = body.position.y + (rec.halfExtents ? rec.halfExtents.y : 0.45);
+      // Allow James to jump cleanly over low props!
+      if (playerPos.y > propTopY - 0.12) continue;
       const dx = body.position.x - playerPos.x;
       const dz = body.position.z - playerPos.z;
       const minDist = playerRadius + (rec.radius || 0.45);
@@ -138,14 +141,14 @@ export class PhysicsWorld {
         const nz = dz / dist;
         const overlap = minDist - dist;
 
-        // Solid partial pushout so James never phases inside props while shoving them cleanly!
-        playerPos.x -= nx * overlap * 0.45;
-        playerPos.z -= nz * overlap * 0.45;
+        // Solid pushout so James never phases inside physical props while shoving them cleanly!
+        playerPos.x -= nx * overlap * 0.82;
+        playerPos.z -= nz * overlap * 0.82;
 
         body.wakeUp();
-        const strength = Math.max(4.5, Math.min(20, speed * 1.55)) * (body.mass / 6);
+        const strength = Math.max(5.5, Math.min(22, speed * 1.65)) * (body.mass / 6);
         body.applyImpulse(
-          new CANNON.Vec3(nx * strength, Math.min(4.2, strength * 0.22), nz * strength)
+          new CANNON.Vec3(nx * strength, Math.min(4.2, strength * 0.24), nz * strength)
         );
       }
     }

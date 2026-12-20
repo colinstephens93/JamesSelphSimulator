@@ -107,6 +107,8 @@ export class SpringfieldWorld {
     // Expanded east side to include Springfield Country Club & Tyler Durkee's Golf Plaza!
     this.bounds = { minX: -72, maxX: 98, minZ: -74, maxZ: 74 };
     this.colliders = [];
+    this.ramps = []; // Sloped walkable physical ramps (e.g., South Blvd Stunt Ramp!)
+    this.walkableDecks = []; // Raised walkable surfaces that can overhang water (e.g., Lake Accotink Dock!)
     this.npcs = [];
     this.parkedCars = [];
     this.floatingSigns = [];
@@ -160,8 +162,8 @@ export class SpringfieldWorld {
     }
   }
 
-  addCollider(minX, maxX, minZ, maxZ, height = 6) {
-    this.colliders.push({ minX, maxX, minZ, maxZ });
+  addCollider(minX, maxX, minZ, maxZ, height = 6, tag = 'solid') {
+    this.colliders.push({ minX, maxX, minZ, maxZ, maxY: height, tag });
     if (this.physics) {
       const w = maxX - minX;
       const d = maxZ - minZ;
@@ -257,6 +259,26 @@ export class SpringfieldWorld {
     this.scene.add(stripe);
 
     this.physics.addStaticBox(rampX, 0.62, rampZ, rampLen, rampThick, rampW, 0, 0, rampTilt);
+
+    // Register exact sloped physical ramp surface so James on foot can walk/run/jump UP and OFF the ramp,
+    // while solidly colliding with its tall sides & back lip!
+    const halfLenX = (rampLen * 0.5) * Math.cos(rampTilt);
+    const halfW = rampW * 0.5;
+    this.ramps.push({
+      minX: rampX - halfLenX,
+      maxX: rampX + halfLenX,
+      minZ: rampZ - halfW,
+      maxZ: rampZ + halfW,
+      centerX: rampX,
+      centerY: 0.62,
+      halfThick: rampThick * 0.5,
+      tilt: rampTilt,
+      getHeightAt(x) {
+        const clampedX = Math.max(this.minX, Math.min(this.maxX, x));
+        const h = this.centerY + (clampedX - this.centerX) * Math.tan(this.tilt) + this.halfThick / Math.cos(this.tilt);
+        return Math.max(0, h);
+      },
+    });
 
     const addCone = (x, z) => {
       const g = new THREE.Group();
@@ -722,7 +744,7 @@ export class SpringfieldWorld {
     this._addBox(24.8, 0.4, 17.0, pbrMat(0x2563eb, { roughness: 0.3, metalness: 0.4 }), 33, 8.4, 58);
     [21.4, 44.6].forEach((px) => {
       this._addBox(0.7, 7.5, 0.7, steelMat, px, 3.75, 50.2, true);
-      this._addBox(0.7, 7.5, 0.7, steelMat, px, 3.75, 65.5);
+      this._addBox(0.7, 7.5, 0.7, steelMat, px, 3.75, 65.5, true);
     });
 
     const chromeBar = pbrMat(0xe2e8f0, { roughness: 0.16, metalness: 0.94 });
@@ -752,7 +774,7 @@ export class SpringfieldWorld {
         this.scene.add(plate);
       });
 
-      this.addCollider(bx - 1.1, bx + 1.1, bz - 1.1, bz + 1.1);
+      this.addCollider(bx - 1.1, bx + 1.1, bz - 1.1, bz + 1.1, 1.8);
       this.benchPressSpots.push(new THREE.Vector3(bx, 0, bz));
     });
 
@@ -783,7 +805,7 @@ export class SpringfieldWorld {
     const goldPlate2 = goldPlate.clone();
     goldPlate2.position.x = cx - 0.55;
     this.scene.add(goldPlate, goldPlate2);
-    this.addCollider(cx - 0.9, cx + 0.9, cz - 1.1, cz + 1.1);
+    this.addCollider(cx - 0.9, cx + 0.9, cz - 1.1, cz + 1.1, 1.55);
 
     const spotCone = new THREE.Mesh(
       new THREE.ConeGeometry(2.6, 7.6, 28, 1, true),
@@ -853,12 +875,23 @@ export class SpringfieldWorld {
     shore.receiveShadow = true;
     this.scene.add(shore);
 
-    this.addCollider(-15.5, 15.5, -11.5, 11.5);
+    this.addCollider(-15.5, 15.5, -11.5, 11.5, 6, 'pond');
 
+    // Walkable Wooden Lakeside Dock extending out over Lake Accotink + 4 solid dock posts!
     this._addBox(3.4, 0.35, 6.2, pbrMat(0x78350f, { roughness: 0.85 }), 0, 0.25, 12.8);
+    this.walkableDecks.push({
+      minX: -1.65,
+      maxX: 1.65,
+      minZ: 9.75,
+      maxZ: 15.85,
+      topY: 0.425,
+    });
+    if (this.physics) {
+      this.physics.addStaticBox(0, 0.25, 12.8, 3.4, 0.35, 6.2);
+    }
     [-1.4, 1.4].forEach((px) => {
-      this._addBox(0.25, 1.1, 0.25, 0x5c280b, px, 0.55, 15.5);
-      this._addBox(0.25, 1.1, 0.25, 0x5c280b, px, 0.55, 10.2);
+      this._addBox(0.25, 1.1, 0.25, 0x5c280b, px, 0.55, 15.5, true);
+      this._addBox(0.25, 1.1, 0.25, 0x5c280b, px, 0.55, 10.2, true);
     });
 
     const lilyMat = pbrMat(0x16a34a, { roughness: 0.65 });
@@ -947,6 +980,7 @@ export class SpringfieldWorld {
     pole.position.set(74.5, 1.45, -12.8);
     pole.castShadow = true;
     this.scene.add(pole);
+    this.addCollider(74.38, 74.62, -12.92, -12.68, 2.9);
 
     const flagGeo = new THREE.PlaneGeometry(0.95, 0.56, 8, 2);
     flagGeo.translate(0.475, 0, 0);
@@ -1303,7 +1337,7 @@ export class SpringfieldWorld {
 
     const halfX = Math.abs(Math.sin(yaw)) > 0.5 ? 2.1 : 1.1;
     const halfZ = Math.abs(Math.sin(yaw)) > 0.5 ? 1.1 : 2.1;
-    this.addCollider(x - halfX, x + halfX, z - halfZ, z + halfZ);
+    this.addCollider(x - halfX, x + halfX, z - halfZ, z + halfZ, 1.42);
 
     this.parkedCars.push({ group, beamGroup, hlMat, alarmTimer: 0 });
   }
