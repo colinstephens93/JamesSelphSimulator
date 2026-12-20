@@ -112,6 +112,8 @@ export class PhysicsWorld {
     const record = {
       mesh,
       body,
+      halfExtents: { ...halfExtents },
+      radius: Math.max(halfExtents.x, halfExtents.z),
       spawnPos: new CANNON.Vec3(x, y, z),
       spawnQuat: body.quaternion.clone(),
     };
@@ -120,24 +122,38 @@ export class PhysicsWorld {
     return record;
   }
 
-  // Let James nudge dynamic props on foot when running into them!
-  pushPropsFromPlayer(playerPos, playerVelX, playerVelZ) {
+  // Solid physical collision + momentum shove between James on foot and dynamic props (carts, cones, coolers, golf bags)!
+  collidePlayerWithProps(playerPos, playerRadius, playerVelX, playerVelZ) {
     const speed = Math.hypot(playerVelX, playerVelZ);
-    if (speed < 0.8) return;
     for (let i = 0; i < this.dynamicProps.length; i++) {
-      const { body } = this.dynamicProps[i];
+      const rec = this.dynamicProps[i];
+      const { body } = rec;
       const dx = body.position.x - playerPos.x;
       const dz = body.position.z - playerPos.z;
+      const minDist = playerRadius + (rec.radius || 0.45);
       const distSq = dx * dx + dz * dz;
-      if (distSq < 1.55 * 1.55 && Math.abs(body.position.y - playerPos.y) < 1.8) {
+      if (distSq < minDist * minDist && Math.abs(body.position.y - (playerPos.y + 0.6)) < 1.35) {
         const dist = Math.sqrt(distSq) || 0.01;
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const overlap = minDist - dist;
+
+        // Solid partial pushout so James never phases inside props while shoving them cleanly!
+        playerPos.x -= nx * overlap * 0.45;
+        playerPos.z -= nz * overlap * 0.45;
+
         body.wakeUp();
-        const strength = Math.min(18, speed * 1.4) * (body.mass / 6);
+        const strength = Math.max(4.5, Math.min(20, speed * 1.55)) * (body.mass / 6);
         body.applyImpulse(
-          new CANNON.Vec3((dx / dist) * strength, strength * 0.28, (dz / dist) * strength)
+          new CANNON.Vec3(nx * strength, Math.min(4.2, strength * 0.22), nz * strength)
         );
       }
     }
+  }
+
+  // Legacy alias kept for compatibility
+  pushPropsFromPlayer(playerPos, playerVelX, playerVelZ) {
+    this.collidePlayerWithProps(playerPos, 0.55, playerVelX, playerVelZ);
   }
 
   // Loud Talker radial shockwave blasts nearby props flying!

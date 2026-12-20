@@ -201,6 +201,8 @@ export class GolfSimulator {
     this.greenBeads = [];
     this.flagCloth = null;
     this.waterMeshes = [];
+    this.courseObstacles = []; // Solid 3D colliders: trees (trunk + canopy), golf cart, flagstick!
+    this.obstacleHitCooldown = 0;
 
     // Input state
     this.keys = new Set();
@@ -482,6 +484,7 @@ export class GolfSimulator {
       this.courseGroup.remove(child);
     }
     this.waterMeshes = [];
+    this.courseObstacles = [];
     this.greenBeads = [];
     this.greenGrid = null;
     this.flagCloth = null;
@@ -589,15 +592,24 @@ export class GolfSimulator {
       this.courseGroup.add(marker);
     });
 
-    // Golf Cart parked realistically near the Tee Box!
+    // Golf Cart parked realistically near the Tee Box (with solid 3D ball collider!)
     const cart = assets.cloneModel('golfCart', false);
     if (cart) {
       const cx = hole.tee.x - 8.5;
       const cz = hole.tee.z + 3.2;
+      const cy = this.getHeight(cx, cz);
       cart.scale.setScalar(1.15);
-      cart.position.set(cx, this.getHeight(cx, cz), cz);
+      cart.position.set(cx, cy, cz);
       cart.rotation.y = 0.65;
       this.courseGroup.add(cart);
+      this.courseObstacles.push({
+        type: 'cart',
+        x: cx,
+        y: cy,
+        z: cz,
+        r: 1.45,
+        h: 2.2,
+      });
     }
 
     // Realistic Golf Cup, White Liner & Fluttering Flagstick at Pin
@@ -661,6 +673,17 @@ export class GolfSimulator {
         tree.position.set(tx, m.height - 0.15, tz);
         tree.rotation.y = rand() * Math.PI * 2;
         this.courseGroup.add(tree);
+        // Register physical tree trunk & foliage canopy colliders!
+        this.courseObstacles.push({
+          type: 'tree',
+          x: tx,
+          y: m.height,
+          z: tz,
+          trunkR: 0.42 * s,
+          trunkH: 3.4 * s,
+          canopyY: m.height + (treeKey === 'treePine' ? 4.2 : 4.5) * s,
+          canopyR: (treeKey === 'treePine' ? 2.1 : 2.35) * s,
+        });
       }
     }
 
@@ -1063,6 +1086,129 @@ export class GolfSimulator {
     }
   }
 
+  _checkCourseObstacleCollisions(dt) {
+    if (this.obstacleHitCooldown > 0) {
+      this.obstacleHitCooldown = Math.max(0, this.obstacleHitCooldown - dt);
+    }
+    const bx = this.ballPos.x;
+    const by = this.ballPos.y;
+    const bz = this.ballPos.z;
+    const ballR = 0.068;
+
+    // 1. Flagstick Pole collision (crisp metallic pin deflection!)
+    const pinY = this.getHeight(this.hole.pin.x, this.hole.pin.z);
+    if (by > pinY + 0.08 && by < pinY + 2.95) {
+      const dx = bx - this.hole.pin.x;
+      const dz = bz - this.hole.pin.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.095 && this.obstacleHitCooldown <= 0) {
+        const nx = dx / (d || 0.001);
+        const nz = dz / (d || 0.001);
+        const vn = this.ballVel.x * nx + this.ballVel.z * nz;
+        if (vn < 0) {
+          this.ballVel.x -= 1.45 * vn * nx;
+          this.ballVel.z -= 1.45 * vn * nz;
+          this.ballVel.multiplyScalar(0.55);
+          this.obstacleHitCooldown = 0.16;
+          sound.playGolfCupDrop();
+          this._showTylerCommentary('Tyler: "OH!! HIT THE FLAGSTICK!! What a dart!"');
+        }
+      }
+    }
+
+    // 2. Tyler Durkee & Golf Bag collision!
+    if (this.tylerRoot.visible && this.flightTimer > 0.08) {
+      const tx = this.tylerRoot.position.x;
+      const ty = this.tylerRoot.position.y;
+      const tz = this.tylerRoot.position.z;
+      if (by > ty && by < ty + 2.1) {
+        const dx = bx - tx;
+        const dz = bz - tz;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.62 && this.obstacleHitCooldown <= 0) {
+          const nx = dx / (d || 0.001);
+          const nz = dz / (d || 0.001);
+          const vn = this.ballVel.x * nx + this.ballVel.z * nz;
+          if (vn < 0) {
+            this.ballVel.x -= 1.5 * vn * nx;
+            this.ballVel.z -= 1.5 * vn * nz;
+            this.ballVel.multiplyScalar(0.55);
+          }
+          this.obstacleHitCooldown = 0.35;
+          sound.playBump();
+          this._showTylerCommentary('Tyler: "HEY!! Watch the polo, James!! FORE!!"');
+        }
+      }
+    }
+
+    // 3. Trees (solid trunk bounce + leafy canopy slowdown & leaf burst) & Golf Cart
+    for (let i = 0; i < this.courseObstacles.length; i++) {
+      const ob = this.courseObstacles[i];
+      if (ob.type === 'cart') {
+        if (by > ob.y && by < ob.y + ob.h) {
+          const dx = bx - ob.x;
+          const dz = bz - ob.z;
+          const d = Math.hypot(dx, dz);
+          if (d < ob.r + ballR && this.obstacleHitCooldown <= 0) {
+            const nx = dx / (d || 0.001);
+            const nz = dz / (d || 0.001);
+            const vn = this.ballVel.x * nx + this.ballVel.z * nz;
+            if (vn < 0) {
+              this.ballVel.x -= 1.65 * vn * nx;
+              this.ballVel.z -= 1.65 * vn * nz;
+              this.ballVel.multiplyScalar(0.65);
+            }
+            this.obstacleHitCooldown = 0.25;
+            sound.playBump();
+            this._showTylerCommentary('Tyler: "CLANK! Right off the golf cart—free relief?!"');
+          }
+        }
+      } else if (ob.type === 'tree') {
+        const dx = bx - ob.x;
+        const dz = bz - ob.z;
+        const horizSq = dx * dx + dz * dz;
+        if (horizSq > (ob.canopyR + 0.5) * (ob.canopyR + 0.5)) continue;
+
+        // Solid wooden trunk bounce
+        if (by >= ob.y - 0.2 && by <= ob.y + ob.trunkH && horizSq < (ob.trunkR + ballR) * (ob.trunkR + ballR)) {
+          if (this.obstacleHitCooldown <= 0) {
+            const d = Math.sqrt(horizSq) || 0.001;
+            const nx = dx / d;
+            const nz = dz / d;
+            const vn = this.ballVel.x * nx + this.ballVel.z * nz;
+            if (vn < 0) {
+              this.ballVel.x -= 1.7 * vn * nx;
+              this.ballVel.z -= 1.7 * vn * nz;
+              this.ballVel.multiplyScalar(0.62);
+            }
+            this.ballPos.x = ob.x + nx * (ob.trunkR + ballR + 0.04);
+            this.ballPos.z = ob.z + nz * (ob.trunkR + ballR + 0.04);
+            this.obstacleHitCooldown = 0.2;
+            sound.playBump();
+            this._spawnSplashParticles(this.ballPos, 0x78350f, 10, 3.2);
+            this._showTylerCommentary('Tyler: "TIMBER!! Solid wood knock right off the trunk!"');
+          }
+          return;
+        }
+
+        // Leafy canopy deflection & slowdown!
+        const dy = by - ob.canopyY;
+        const dist3Sq = horizSq + dy * dy;
+        if (dist3Sq < ob.canopyR * ob.canopyR && this.obstacleHitCooldown <= 0) {
+          this.ballVel.x *= 0.42;
+          this.ballVel.z *= 0.42;
+          this.ballVel.y = Math.min(this.ballVel.y * 0.35, -1.5);
+          this.ballSpinBack *= 0.3;
+          this.obstacleHitCooldown = 0.32;
+          sound.playGolfBounce('rough', 0.8);
+          this._spawnSplashParticles(this.ballPos, 0x22c55e, 14, 3.6);
+          this._showTylerCommentary('Tyler: "Caught the branches! Trees are 90% air... except that one."');
+          return;
+        }
+      }
+    }
+  }
+
   _stepBallPhysics(dt) {
     const substeps = 4;
     const hDt = dt / substeps;
@@ -1114,6 +1260,7 @@ export class GolfSimulator {
         this.ballSpinSide *= 1 - 0.10 * hDt;
 
         this.ballPos.addScaledVector(this.ballVel, hDt);
+        this._checkCourseObstacleCollisions(hDt);
 
         if (this.ballPos.y > this.shotApex) {
           this.shotApex = this.ballPos.y;
@@ -1196,6 +1343,7 @@ export class GolfSimulator {
         this.ballPos.x += this.ballVel.x * hDt;
         this.ballPos.z += this.ballVel.z * hDt;
         this.ballPos.y = this.getHeight(this.ballPos.x, this.ballPos.z) + ballR;
+        this._checkCourseObstacleCollisions(hDt);
 
         // Check Cup Capture! (Lip-out if blazing too fast, crisp drop if good pace!)
         const distToPin = Math.hypot(this.ballPos.x - this.hole.pin.x, this.ballPos.z - this.hole.pin.z);

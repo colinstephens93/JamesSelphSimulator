@@ -770,7 +770,7 @@ async function bootstrapSimulator() {
       const moveInput = controls.getMoveInput();
       if (player.state === 'foot') {
         const moveRefYaw = camMode === 'chase' ? orbitYaw : 0;
-        player.update(dt, moveInput, world.colliders, world.bounds, moveRefYaw, physics);
+        player.update(dt, moveInput, world.colliders, world.bounds, moveRefYaw, physics, world.npcs, camry);
         camry.applyControls(dt, { x: 0, y: 0 }, 0);
         physics.step(dt);
         camry.syncAfterPhysics(dt);
@@ -792,7 +792,7 @@ async function bootstrapSimulator() {
     const activeYaw = player.state === 'driving' ? camry.yaw : player.yaw;
 
     world.update(dt, elapsed, activePos);
-    missions.update(dt, elapsed);
+    missions.update(dt, elapsed, camry);
     portrait.update(dt);
 
     // Keep sun shadow frustum centered on active player/Camry for razor-sharp shadows everywhere!

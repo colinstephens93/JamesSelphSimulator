@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { assets } from './assets.js';
+import { sound } from './audio.js';
 
 const SHOUT_LINES = [
   'BRO!!',
@@ -316,7 +317,7 @@ export class Player {
     return false;
   }
 
-  update(dt, moveInput, worldColliders, bounds, cameraYaw = 0, physics = null) {
+  update(dt, moveInput, worldColliders, bounds, cameraYaw = 0, physics = null, npcs = null, camry = null) {
     // Update Loud Talker 3D shockwave rings & comic shouts
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const sw = this.shockwaves[i];
@@ -391,6 +392,75 @@ export class Player {
       this.position.z = nextZ;
     }
 
+    // Solid circle-vs-circle character collision with all NPCs (Tyler Durkee, Fal, Costco Clerk, Taters)!
+    if (npcs && npcs.length > 0) {
+      for (let i = 0; i < npcs.length; i++) {
+        const npc = npcs[i];
+        const nx = npc.group.position.x;
+        const nz = npc.group.position.z;
+        const dx = this.position.x - nx;
+        const dz = this.position.z - nz;
+        const minDist = this.radius + (npc.radius || 0.52);
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minDist * minDist) {
+          const dist = Math.sqrt(distSq) || 0.001;
+          const push = minDist - dist;
+          const candX = this.position.x + (dx / dist) * push;
+          const candZ = this.position.z + (dz / dist) * push;
+          if (!this._collides(candX, this.position.z, worldColliders, bounds)) {
+            this.position.x = candX;
+          }
+          if (!this._collides(this.position.x, candZ, worldColliders, bounds)) {
+            this.position.z = candZ;
+          }
+          if (speed > 2.2 && (!npc.bumpCooldown || npc.bumpCooldown <= 0)) {
+            npc.flinchTimer = 0.62;
+            npc.bumpCooldown = 0.85;
+            sound.playBump();
+          }
+        }
+      }
+    }
+
+    // Solid Oriented Bounding Box (OBB) collision between James on foot & the Black Toyota Camry!
+    if (camry && !camry.isOccupied && this.position.y < 1.35) {
+      const cx = camry.position.x;
+      const cz = camry.position.z;
+      const dx = this.position.x - cx;
+      const dz = this.position.z - cz;
+      const cosC = Math.cos(-camry.yaw);
+      const sinC = Math.sin(-camry.yaw);
+      // Transform player offset into Camry local frame (+Z forward, +X right)
+      const localX = dx * cosC - dz * sinC;
+      const localZ = dx * sinC + dz * cosC;
+      const halfW = 1.08 + this.radius;
+      const halfL = 2.32 + this.radius;
+      if (Math.abs(localX) < halfW && Math.abs(localZ) < halfL) {
+        const penX = halfW - Math.abs(localX);
+        const penZ = halfL - Math.abs(localZ);
+        let pushLocalX = 0;
+        let pushLocalZ = 0;
+        if (penX < penZ) {
+          pushLocalX = localX >= 0 ? penX : -penX;
+        } else {
+          pushLocalZ = localZ >= 0 ? penZ : -penZ;
+        }
+        // Rotate pushback vector back into world space
+        const cosW = Math.cos(camry.yaw);
+        const sinW = Math.sin(camry.yaw);
+        const worldPushX = pushLocalX * cosW - pushLocalZ * sinW;
+        const worldPushZ = pushLocalX * sinW + pushLocalZ * cosW;
+        const candX = this.position.x + worldPushX;
+        const candZ = this.position.z + worldPushZ;
+        if (!this._collides(candX, this.position.z, worldColliders, bounds)) {
+          this.position.x = candX;
+        }
+        if (!this._collides(this.position.x, candZ, worldColliders, bounds)) {
+          this.position.z = candZ;
+        }
+      }
+    }
+
     if (!this.isGrounded || this.vy > 0) {
       this.vy -= 26 * dt;
       this.position.y += this.vy * dt;
@@ -405,8 +475,8 @@ export class Player {
     const shadowScale = Math.max(0.55, 1 - this.position.y * 0.18);
     this.shadow.scale.setScalar(shadowScale);
 
-    if (physics && speed > 0.8) {
-      physics.pushPropsFromPlayer(this.position, vx, vz);
+    if (physics) {
+      physics.collidePlayerWithProps(this.position, this.radius, vx, vz);
     }
 
     if (Math.hypot(worldInX, worldInZ) > 0.12) {

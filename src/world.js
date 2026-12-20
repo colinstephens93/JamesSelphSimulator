@@ -497,6 +497,7 @@ export class SpringfieldWorld {
       col.position.set(cx, 1.75, 53.7);
       col.castShadow = true;
       this.scene.add(col);
+      this.addCollider(cx - 0.3, cx + 0.3, 53.4, 54.0, 3.5);
     });
 
     // Open-Concept Kitchen Zone
@@ -514,7 +515,7 @@ export class SpringfieldWorld {
     this._addBox(1.5, 3.1, 1.4, pbrMat(0xcbd5e1, { roughness: 0.22, metalness: 0.78 }), -32.2, 1.55, 55.5, true);
     this._addBox(1.6, 1.4, 1.3, pbrMat(0x334155, { roughness: 0.35, metalness: 0.5 }), -29.2, 0.7, 55.5, true);
 
-    this._addBox(0.2, 1.3, 0.2, 0x78350f, -17, 0.65, 46.2);
+    this._addBox(0.2, 1.3, 0.2, 0x78350f, -17, 0.65, 46.2, true);
     this._addBox(0.45, 0.35, 0.7, 0x1e293b, -17, 1.4, 46.2);
 
     // High-Poly Fal NPC
@@ -570,10 +571,10 @@ export class SpringfieldWorld {
     this.scene.add(floor);
 
     this._addBox(6.8, 3.8, 2.2, pbrMat(0xea580c, { roughness: 0.45, metalness: 0.4 }), -45, 1.9, -62.5, true);
-    this._addBox(2.2, 0.7, 1.5, 0xb91c1c, -46.8, 1.5, -60.5);
+    this._addBox(2.2, 0.7, 1.5, 0xb91c1c, -46.8, 1.5, -60.5, true);
     this._addBox(2.0, 0.65, 1.4, 0xdc2626, -46.8, 2.2, -60.5);
     [0x0ea5e9, 0x22c55e, 0xf43f5e, 0x8b5cf6].forEach((c, idx) => {
-      this._addBox(1.8, 0.65, 1.4, c, -43.2, 0.4 + idx * 0.68, -60.5);
+      this._addBox(1.8, 0.65, 1.4, c, -43.2, 0.4 + idx * 0.68, -60.5, idx === 0);
     });
 
     const bulkSign = createFloatingSign('BULK MEAT & SELTZER', 'BUY HERE', '#b91c1c', '#fef08a', 6.2, 1.9);
@@ -890,6 +891,7 @@ export class SpringfieldWorld {
       bench.position.set(bx, 0, bz);
       bench.rotation.y = rot;
       this.scene.add(bench);
+      this.addCollider(bx - 1.0, bx + 1.0, bz - 1.0, bz + 1.0, 1.2);
     });
 
     const lakeSign = createFloatingSign('LAKE ACCOTINK LOOP', 'ROVER DOG WALKING TRAIL', '#0e7490', '#fef08a', 10.6, 3.0);
@@ -1012,6 +1014,7 @@ export class SpringfieldWorld {
       col.castShadow = true;
       col.receiveShadow = true;
       this.scene.add(col);
+      this.addCollider(77.85, 78.55, cz - 0.35, cz + 0.35, 4.4);
     });
 
     // Clubhouse double doors & panoramic windows
@@ -1034,18 +1037,30 @@ export class SpringfieldWorld {
     spawnCart(73.5, 11.5, -Math.PI * 0.42);
     spawnCart(73.5, 15.8, -Math.PI * 0.52);
 
-    // High-Poly Pro Tour Golf Stand Bags next to Tyler Durkee & clubhouse!
+    // High-Poly Pro Tour Golf Stand Bags next to Tyler Durkee & clubhouse (real knockable physics props!)
     const spawnBag = (x, z, yaw) => {
       const bag = assets.cloneModel('golfBag', false);
       if (bag) {
+        const wrapper = new THREE.Group();
         bag.scale.setScalar(1.25);
-        bag.position.set(x, 0, z);
-        bag.rotation.y = yaw;
-        this.scene.add(bag);
+        bag.position.y = -0.68; // Center mesh around physics box center
+        wrapper.add(bag);
+        this.scene.add(wrapper);
+        if (this.physics) {
+          this.physics.addDynamicProp(
+            wrapper,
+            { x: 0.34, y: 0.68, z: 0.38 },
+            { mass: 6.5, x, y: 0.72, z, yaw }
+          );
+        } else {
+          wrapper.position.set(x, 0.68, z);
+          wrapper.rotation.y = yaw;
+          this.addCollider(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 1.4);
+        }
       }
     };
-    spawnBag(68.8, 1.4, -0.9);
-    spawnBag(69.2, -1.6, -2.1);
+    spawnBag(69.2, 1.8, -0.9);
+    spawnBag(69.6, -1.9, -2.1);
 
     // === NEW CHARACTER: TYLER DURKEE (High-Poly Blender Model!) ===
     this.tylerNpc = this._createNPC({
@@ -1081,7 +1096,7 @@ export class SpringfieldWorld {
       [54, 62], [58, -56],
     ];
     coords.forEach(([x, z], idx) => {
-      this._spawnTree(x, z, idx % 2 === 0 ? 'oak' : 'pine', false);
+      this._spawnTree(x, z, idx % 2 === 0 ? 'oak' : 'pine', true);
     });
   }
 
@@ -1199,10 +1214,25 @@ export class SpringfieldWorld {
       rightArm,
       exclam,
       bubble,
+      radius: 0.52,
       flinchTimer: 0,
+      bumpCooldown: 0,
       baseYaw: yaw,
       basePhase: Math.random() * Math.PI * 2,
     };
+
+    // Solid cannon-es physics collider for NPC so the Black Camry & flying props physically collide with them!
+    if (this.physics) {
+      const npcBody = this.physics.addStaticBox(x, 1.0, z, 0.88, 2.0, 0.88);
+      npcBody.addEventListener('collide', () => {
+        if (npc.bumpCooldown <= 0) {
+          npc.flinchTimer = 0.95;
+          npc.bumpCooldown = 0.7;
+        }
+      });
+      npc.physicsBody = npcBody;
+    }
+
     this.npcs.push(npc);
     return npc;
   }
@@ -1345,6 +1375,7 @@ export class SpringfieldWorld {
     }
 
     for (const npc of this.npcs) {
+      if (npc.bumpCooldown > 0) npc.bumpCooldown = Math.max(0, npc.bumpCooldown - dt);
       if (npc.flinchTimer > 0) {
         npc.flinchTimer = Math.max(0, npc.flinchTimer - dt);
         const t = 1 - npc.flinchTimer / 0.95;

@@ -981,7 +981,7 @@ export class MissionManager {
     this._checkAllComplete();
   }
 
-  update(dt, elapsed) {
+  update(dt, elapsed, camry = null) {
     // Animate mission rings
     Object.values(this.rings).forEach((r) => {
       if (!r.group.visible) return;
@@ -1020,7 +1020,7 @@ export class MissionManager {
 
     // Update Rover 4-dog leash physics & checkpoints!
     if (this.roverActive && this.dogs.length > 0) {
-      this._updateRoverDogs(dt, elapsed);
+      this._updateRoverDogs(dt, elapsed, camry);
     }
 
     // Determine closest contextual mission prompt (only on foot)
@@ -1078,11 +1078,26 @@ export class MissionManager {
     }
   }
 
-  _updateRoverDogs(dt, elapsed) {
+  _updateRoverDogs(dt, elapsed, camry = null) {
     if (this.roverCalmTimer > 0) this.roverCalmTimer -= dt;
     const p = this.player.position;
     const handPos = new THREE.Vector3(p.x, 1.15, p.z);
     let maxDist = 0;
+    const colliders = this.world.colliders;
+    const bounds = this.world.bounds;
+
+    const dogBlocked = (x, z, r = 0.42) => {
+      if (x < bounds.minX + 1 || x > bounds.maxX - 1 || z < bounds.minZ + 1 || z > bounds.maxZ - 1) {
+        return true;
+      }
+      for (let k = 0; k < colliders.length; k++) {
+        const c = colliders[k];
+        if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) {
+          return true;
+        }
+      }
+      return false;
+    };
 
     for (let i = 0; i < this.dogs.length; i++) {
       const dog = this.dogs[i];
@@ -1099,7 +1114,6 @@ export class MissionManager {
         sound.playDogBark(dog.pitch);
       }
 
-      // If calmed by Loud Talker YELL, dogs herd right back to James!
       let vx = 0;
       let vz = 0;
       const toPlayerX = p.x - dog.mesh.position.x;
@@ -1112,18 +1126,15 @@ export class MissionManager {
         vx = (desiredX - dog.mesh.position.x) * 4.2;
         vz = (desiredZ - dog.mesh.position.z) * 4.2;
       } else {
-        // Chaotic tug in random direction!
         const chaosSpeed = 5.4;
         vx = Math.cos(dog.pullAngle) * chaosSpeed;
         vz = Math.sin(dog.pullAngle) * chaosSpeed;
 
-        // Elastic leash constraint (max length ~4.6m)
         if (dist > 3.2) {
           const pullBack = (dist - 3.2) * 3.8;
           vx += (toPlayerX / dist) * pullBack;
           vz += (toPlayerZ / dist) * pullBack;
 
-          // Apply comedic tug force onto James (gentle enough that player always stays in control!)
           if (this.player.state === 'foot') {
             this.player.externalForce.x -= (toPlayerX / dist) * 1.35 * dt * 12;
             this.player.externalForce.z -= (toPlayerZ / dist) * 1.35 * dt * 12;
@@ -1131,8 +1142,53 @@ export class MissionManager {
         }
       }
 
-      dog.mesh.position.x += vx * dt;
-      dog.mesh.position.z += vz * dt;
+      // Axis-separated static world collision (pond, buildings, trees, parked cars!)
+      const nextX = dog.mesh.position.x + vx * dt;
+      const nextZ = dog.mesh.position.z + vz * dt;
+      if (!dogBlocked(nextX, dog.mesh.position.z)) {
+        dog.mesh.position.x = nextX;
+      } else {
+        dog.pullAngle = Math.PI - dog.pullAngle;
+      }
+      if (!dogBlocked(dog.mesh.position.x, nextZ)) {
+        dog.mesh.position.z = nextZ;
+      } else {
+        dog.pullAngle = -dog.pullAngle;
+      }
+
+      // Solid separation from James so dogs don't clip through his legs
+      const pdx = dog.mesh.position.x - p.x;
+      const pdz = dog.mesh.position.z - p.z;
+      const pDist = Math.hypot(pdx, pdz) || 0.001;
+      const minPlayerDist = 0.95;
+      if (pDist < minPlayerDist) {
+        dog.mesh.position.x = p.x + (pdx / pDist) * minPlayerDist;
+        dog.mesh.position.z = p.z + (pdz / pDist) * minPlayerDist;
+      }
+
+      // Solid separation from NPCs
+      for (const npc of this.world.npcs) {
+        const ndx = dog.mesh.position.x - npc.group.position.x;
+        const ndz = dog.mesh.position.z - npc.group.position.z;
+        const nDist = Math.hypot(ndx, ndz) || 0.001;
+        const minNpc = 0.92;
+        if (nDist < minNpc) {
+          dog.mesh.position.x = npc.group.position.x + (ndx / nDist) * minNpc;
+          dog.mesh.position.z = npc.group.position.z + (ndz / nDist) * minNpc;
+        }
+      }
+
+      // Solid separation from the parked Black Camry
+      if (camry) {
+        const cdx = dog.mesh.position.x - camry.position.x;
+        const cdz = dog.mesh.position.z - camry.position.z;
+        const cDist = Math.hypot(cdx, cdz) || 0.001;
+        const minCar = 2.4;
+        if (cDist < minCar) {
+          dog.mesh.position.x = camry.position.x + (cdx / cDist) * minCar;
+          dog.mesh.position.z = camry.position.z + (cdz / cDist) * minCar;
+        }
+      }
 
       // Hard leash clamp so dogs never vanish off-screen
       const newDx = dog.mesh.position.x - p.x;
@@ -1144,14 +1200,36 @@ export class MissionManager {
       }
       maxDist = Math.max(maxDist, newDist);
 
-      // Face movement direction & wag tail rapidly
       if (Math.hypot(vx, vz) > 0.3) {
         dog.mesh.rotation.y = Math.atan2(vx, vz);
       }
       dog.mesh.position.y = Math.abs(Math.sin(elapsed * 14 + i * 2)) * 0.14;
       dog.tail.rotation.z = Math.sin(elapsed * 20 + i) * 0.55;
+    }
 
-      // Update 3D leash geometry
+    // Dog-vs-Dog physical separation so the 4 dogs bounce off each other instead of overlapping!
+    for (let i = 0; i < this.dogs.length; i++) {
+      for (let j = i + 1; j < this.dogs.length; j++) {
+        const a = this.dogs[i].mesh.position;
+        const b = this.dogs[j].mesh.position;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const d = Math.hypot(dx, dz) || 0.001;
+        const minSep = 0.85;
+        if (d < minSep) {
+          const push = (minSep - d) * 0.5;
+          a.x -= (dx / d) * push;
+          a.z -= (dz / d) * push;
+          b.x += (dx / d) * push;
+          b.z += (dz / d) * push;
+        }
+      }
+    }
+
+    // Update 3D leash geometry after final resolved dog positions
+    for (let i = 0; i < this.dogs.length; i++) {
+      const dog = this.dogs[i];
+      const newDist = Math.hypot(dog.mesh.position.x - p.x, dog.mesh.position.z - p.z);
       const collarPos = new THREE.Vector3(
         dog.mesh.position.x,
         dog.mesh.position.y + 0.52,
@@ -1161,8 +1239,6 @@ export class MissionManager {
       posAttr.setXYZ(0, handPos.x, handPos.y, handPos.z);
       posAttr.setXYZ(1, collarPos.x, collarPos.y, collarPos.z);
       posAttr.needsUpdate = true;
-
-      // Leash color turns orange/red under high strain!
       dog.leashMat.color.setHex(newDist > 4.2 ? 0xef4444 : newDist > 3.2 ? 0xf97316 : 0xfef08a);
     }
 
